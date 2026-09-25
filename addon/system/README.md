@@ -13,7 +13,7 @@ python3 qiwo-fcitx5/addon/build.py --with-companion --system
 python3 qiwo-fcitx5/addon/companion-build.py
 python3 qiwo-fcitx5/addon/app-dependencies.py
 python3 qiwo-fcitx5/addon/system/package.py
-sudo apt-get --no-remove --no-install-recommends install ./local-artifacts/qiwo-fcitx5-system/qiwo-fcitx5_0.1.0+20260926.1_amd64.deb
+sudo apt-get --no-remove --no-install-recommends install ./local-artifacts/qiwo-fcitx5-system/qiwo-fcitx5_0.1.1_amd64.deb
 ```
 
 本地包包含齐我 Rime 扩展、数据、同步程序、助手，以及修复了 X11 候选位置的 GTK3 / Qt6 模块。Fcitx 运行时、设置工具和 GTK2 / GTK4 / Qt5 模块使用发行版软件包。

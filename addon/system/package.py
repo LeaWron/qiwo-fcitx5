@@ -12,7 +12,7 @@ WORKSPACE = HERE.parents[2]
 ARTIFACTS = WORKSPACE / 'local-artifacts'
 SYSTEM = ARTIFACTS / 'qiwo-fcitx5-system'
 APPS = ARTIFACTS / 'qiwo-fcitx5-apps'
-VERSION = '0.1.0+20260926.1'
+VERSION = '0.1.1'
 
 
 def put(root, path, text, mode=0o644):

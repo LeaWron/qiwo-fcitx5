@@ -28,6 +28,8 @@ python3 qiwo-fcitx5/tools/source-bundle.py
 
 ## CI 与发布
 
+版本采用 `主版本.次版本.修订号`（如 `0.1.1`），deb、发布标题及 `fcitx5-v0.1.1` 标签保持一致，不再把日期和构建次数写入版本号。首次使用此规则的 `0.1.1` 可直接升级此前的 `0.1.0+日期` 本地包。
+
 普通推送执行 Python 语法、依赖锁、迁移回退和主题测试。完整构建由手动触发或 `fcitx5-v<deb版本>` 标签触发，在 Ubuntu 26.04 容器中运行，标签必须与 `addon/system/package.py` 的 `VERSION` 完全一致。
 
 完整构建需配置两个仓库密钥：
@@ -40,7 +42,7 @@ python3 qiwo-fcitx5/tools/source-bundle.py
 本机也可在完整构建、源码归档及校验后执行：
 
 ```sh
-python3 qiwo-fcitx5/tools/publish.py fcitx5-v0.1.0+20260926.1
+python3 qiwo-fcitx5/tools/publish.py fcitx5-v0.1.1
 ```
 
 应用内自动更新尚未接入 Fcitx5 通道；当前升级使用 deb。不要将 IBus 的 `lin-v*` 安装包用于升级 Fcitx5。
