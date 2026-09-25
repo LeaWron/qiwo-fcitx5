@@ -1,0 +1,46 @@
+# 从固定源码构建 X11 系统包
+
+当前目标为 Ubuntu 26.04 amd64，Fcitx5 5.1.19、Qt 6.10.2。其他发行版或 Qt 私有 ABI 需要新的依赖锁和实机验收。源码版本及 deb 下载校验和均固定，实际 Rust 编译器写入构建记录；不宣称字节级可复现。
+
+## 获取源码
+
+在一个空工作目录中执行：
+
+```sh
+git clone https://github.com/LeaWron/qiwo-fcitx5.git
+python3 qiwo-fcitx5/tools/sources.py
+```
+
+需要对齐我私有源码仓库有读取权限。工具按 `sources.lock.json` 拉取兄弟目录，不需要克隆整个 Android 工程，也不会切换或覆盖已有仓库。已存在但提交不符、工作区不干净或子模块不匹配时，会停止并报告路径。
+
+## 构建
+
+安装 `.github/workflows/package.yml` 中列出的 Ubuntu 构建依赖，并安装 Rust stable，然后运行：
+
+```sh
+bash qiwo-fcitx5/tools/build-system.sh
+python3 qiwo-fcitx5/tools/source-bundle.py
+```
+
+输出位于 `local-artifacts/qiwo-fcitx5-system/`，包括 deb、固定版本源码包、`SHA256SUMS` 和构建记录。构建与测试不会启用系统输入法。安装、设备 ID 及词库迁移见 [系统接入说明](addon/system/README.md)。
+
+源码包从 Git 提交导出，包含助手子模块；不会收录用户词库、WebDAV 配置、本机验证记录或构建缓存。源码包中的各目录可阅读和审计；若要重新运行带 Git 校验的构建入口，请先按锁文件克隆对应仓库。
+
+## CI 与发布
+
+普通推送执行 Python 语法、依赖锁、迁移回退和主题测试。完整构建由手动触发或 `fcitx5-v<deb版本>` 标签触发，在 Ubuntu 26.04 容器中运行，标签必须与 `addon/system/package.py` 的 `VERSION` 完全一致。
+
+完整构建需配置两个仓库密钥：
+
+- `QIWO_SOURCES_TOKEN`：读取锁文件中私有源码仓库的权限。
+- `QIWO_RELEASES_TOKEN`：写入 `LeaWron/qiwo-releases` 的权限，仅标签发布需要。
+
+成功后上传构建附件；标签构建会在统一下载仓库创建草稿，附安装包、对应源码和校验和。已有同名发布会停止，避免无意替换已发布附件。草稿检查完成后再发布给用户。
+
+本机也可在完整构建、源码归档及校验后执行：
+
+```sh
+python3 qiwo-fcitx5/tools/publish.py fcitx5-v0.1.0+20260926.1
+```
+
+应用内自动更新尚未接入 Fcitx5 通道；当前升级使用 deb。不要将 IBus 的 `lin-v*` 安装包用于升级 Fcitx5。

@@ -1,0 +1,199 @@
+--- a/src/rimestate.h
++++ b/src/rimestate.h
+@@ -5,6 +5,8 @@
+  */
+ #ifndef _FCITX_RIMESTATE_H_
+ #define _FCITX_RIMESTATE_H_
++
++#include "spacing.h"
+ 
+ #include "rimesession.h"
+ #include <fcitx/event.h>
+@@ -58,6 +60,9 @@
+     void showChangedOptions();
+ 
+ private:
++    SpacingContext spacingContext_;
++    void commitText(InputContext *ic, const std::string &text);
++    bool maybeCommitDirect(KeyEvent &event);
+     void maybeSyncProgramNameToSession();
+     std::vector<std::string> snapshotOptions(const std::string &schema);
+ 
+--- a/src/rimestate.cpp
++++ b/src/rimestate.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "rimestate.h"
++#include "spacing.h"
+ #include "rimeaction.h"
+ #include "rimecandidate.h"
+ #include "rimeengine.h"
+@@ -75,6 +76,7 @@
+ }
+ 
+ void RimeState::clear() {
++    spacingContext_.reset();
+     if (auto session = this->session()) {
+         engine_->api()->clear_composition(session);
+     }
+@@ -153,9 +155,39 @@
+     api->select_schema(session(), schema.data());
+ }
+ 
++void RimeState::commitText(InputContext *ic, const std::string &text) {
++    auto id = session(false);
++    ic->commitString(spacingContext_.commit(*ic, text, id &&
++        engine_->api()->get_option(id, "auto_commit_spacing")));
++}
++
++bool RimeState::maybeCommitDirect(KeyEvent &event) {
++    if (event.isRelease() || event.rawKey().states().testAny(
++            KeyStates{KeyState::Ctrl, KeyState::Mod1, KeyState::Super, KeyState::Super2})) {
++        return false;
++    }
++    auto id = session(false);
++    auto *api = engine_->api();
++    if (!id || !api->get_option(id, "auto_commit_spacing")) return false;
++    RIME_STRUCT(RimeStatus, status);
++    if (!api->get_status(id, &status)) return false;
++    bool available = !status.is_disabled && !status.is_composing;
++    api->free_status(&status);
++    if (!available) return false;
++    auto sym = event.rawKey().sym();
++    if (sym < 0x21 || sym > 0x7e) return false;
++    const std::string text(1, static_cast<char>(sym));
++    auto formatted = formatCommit(*event.inputContext(), text, true);
++    if (formatted == text) return false;
++    event.inputContext()->commitString(formatted);
++    return true;
++}
++
+ void RimeState::keyEvent(KeyEvent &event) {
+     changedOptions_.clear();
+     auto *ic = event.inputContext();
++    if (ic->inputPanel().clientPreedit().empty()) spacingContext_.capture(*ic);
++    else spacingContext_.observePreedit(*ic);
+     // For key-release, composeResult will always be empty string, which feed
+     // into engine directly.
+     std::string composeResult;
+@@ -209,7 +240,7 @@
+         }
+         if (!result) {
+             commitPreedit(ic);
+-            ic->commitString(composeResult);
++            commitText(ic, composeResult);
+             clear();
+         }
+     } else {
+@@ -220,11 +251,17 @@
+         }
+     }
+ 
++    bool committed = false;
+     RIME_STRUCT(RimeCommit, commit);
+     if (api->get_commit(session, &commit)) {
+-        ic->commitString(commit.text);
++        committed = true;
++        commitText(ic, commit.text);
+         api->free_commit(&commit);
+         engine_->instance()->resetCompose(ic);
++    }
++
++    if (!committed && !event.accepted() && maybeCommitDirect(event)) {
++        event.filterAndAccept();
+     }
+ 
+     updateUI(ic, event.isRelease());
+@@ -252,7 +289,7 @@
+     }
+     RIME_STRUCT(RimeCommit, commit);
+     if (api->get_commit(session, &commit)) {
+-        inputContext->commitString(commit.text);
++        commitText(inputContext, commit.text);
+         api->free_commit(&commit);
+     }
+     updateUI(inputContext, false);
+@@ -437,13 +474,14 @@
+     }
+ }
+ 
+-void RimeState::release() { session_.reset(); }
++void RimeState::release() {
++    spacingContext_.reset(); session_.reset(); }
+ 
+ void RimeState::commitInput(InputContext *ic) {
+     if (auto *api = engine_->api()) {
+         if (const char *input = api->get_input(this->session())) {
+             if (std::strlen(input) > 0) {
+-                ic->commitString(input);
++                commitText(ic, input);
+             }
+         }
+     }
+@@ -457,7 +495,7 @@
+             return;
+         }
+         if (context.composition.length > 0) {
+-            ic->commitString(context.composition.preedit);
++            commitText(ic, context.composition.preedit);
+         }
+         api->free_context(&context);
+     }
+@@ -471,7 +509,7 @@
+             return;
+         }
+         if (context.composition.length > 0 && context.commit_text_preview) {
+-            ic->commitString(context.commit_text_preview);
++            commitText(ic, context.commit_text_preview);
+         }
+         api->free_context(&context);
+     }
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -32,3 +32,8 @@
+ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/rime.conf" DESTINATION "${FCITX_INSTALL_PKGDATADIR}/inputmethod" COMPONENT config)
+ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/rime-addon.conf" RENAME rime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/addon" COMPONENT config)
+ 
++
++# Qiwo's shared Rust formatter is built by addon/build.py.
++target_sources(rime PRIVATE "${QIWO_ADDON_SOURCE}/spacing.cpp")
++target_include_directories(rime PRIVATE "${QIWO_ADDON_SOURCE}" "${QIWO_FORMAT_INCLUDE}")
++target_link_libraries(rime "${QIWO_FORMAT_LIBRARY}" ${CMAKE_DL_LIBS} m)
+--- a/src/rimesession.cpp
++++ b/src/rimesession.cpp
+@@ -31,6 +31,15 @@
+     if (!id_) {
+         throw std::runtime_error("Failed to create session.");
+     }
++
++    // Saved on this device only; a fresh profile starts with spacing disabled.
++    RimeConfig config{};
++    Bool spacing = false;
++    if (api->user_config_open("user", &config)) {
++        api->config_get_bool(&config, "var/option/auto_commit_spacing", &spacing);
++        api->config_close(&config);
++    }
++    api->set_option(id_, "auto_commit_spacing", spacing);
+ 
+     setProgramName(program);
+ 
+--- a/src/rimeengine.cpp
++++ b/src/rimeengine.cpp
+@@ -505,6 +505,16 @@
+     if (messageType != "option") {
+         return;
+     }
++    // Unlike Rime's switcher menu, the Fcitx status action calls set_option
++    // directly. Persist both UI and key-binding changes in the local user.yaml.
++    if (messageValue == "auto_commit_spacing" || messageValue == "!auto_commit_spacing") {
++        RimeConfig config{};
++        if (api_->user_config_open("user", &config)) {
++            api_->config_set_bool(&config, "var/option/auto_commit_spacing",
++                                  messageValue == "auto_commit_spacing");
++            api_->config_close(&config);
++        }
++    }
+     if (!currentKeyEventState_ ||
+         currentKeyEventState_->session(false) != session) {
+         return;

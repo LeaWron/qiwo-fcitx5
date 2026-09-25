@@ -1,0 +1,21 @@
+--- a/qt5/platforminputcontext/qfcitxplatforminputcontext.cpp
++++ b/qt5/platforminputcontext/qfcitxplatforminputcontext.cpp
+@@ -189,6 +189,18 @@
+                              resetCandidateWindow();
+                          }
+                      });
++    // Moving an X11 top-level window does not change Qt's local cursor
++    // rectangle. Refresh the global rectangle without waiting for another key.
++    if (QGuiApplication::platformName() == QLatin1String("xcb")) {
++        const auto moved = [this] {
++            if (window_ == context_->focusWindowWrapper()) {
++                context_->cursorRectChanged();
++            }
++        };
++        QObject::connect(window, &QWindow::xChanged, proxy, moved);
++        QObject::connect(window, &QWindow::yChanged, proxy, moved);
++        QObject::connect(window, &QWindow::screenChanged, proxy, moved);
++    }
+     window->installEventFilter(this);
+ }
+ FcitxQtICData::~FcitxQtICData() {

@@ -1,0 +1,23 @@
+{
+  "scheme": "my_black",
+  "source_color_format": "abgr",
+  "mapped_colors": {
+    "NormalColor": "#c8c8c8ff",
+    "HighlightColor": "#7d7d7dff",
+    "HighlightBackgroundColor": "#000000ff",
+    "HighlightCandidateColor": "#14baffff",
+    "CandidateLabelColor": "#c8c8c8ff",
+    "HighlightCandidateLabelColor": "#14baffff",
+    "CandidateCommentColor": "#949494ff",
+    "HighlightCandidateCommentColor": "#1bd7ddff"
+  },
+  "background": "#000000ff",
+  "corner_radius": 6,
+  "limitations": [
+    "Window corners use a nine-slice SVG; compositor/DPI behavior requires desktop validation.",
+    "Weasel semi_hilite hover behavior is not mapped.",
+    "TextMargin approximates hilite_padding; font/DPI/layout require visual validation.",
+    "Preedit and candidate normal text have different source colors; Classic UI uses NormalColor.",
+    "Theme selection affects Classic UI globally, not just the Rime engine."
+  ]
+}

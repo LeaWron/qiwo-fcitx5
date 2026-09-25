@@ -1,0 +1,22 @@
+[
+  {
+    "package": "qt6-base-dev",
+    "version": "6.10.2+dfsg-7",
+    "sha256": "37a09d02275eedbefec63c7d71dd6c310077d7feb6609fa938a4a8e0572762a7"
+  },
+  {
+    "package": "qt6-base-dev-tools",
+    "version": "6.10.2+dfsg-7",
+    "sha256": "f75b03bc0f4c294d8b54d44a7fc4eeeb3a75b92b9fe13656cbb426f22f98a6f0"
+  },
+  {
+    "package": "qt6-base-private-dev",
+    "version": "6.10.2+dfsg-7",
+    "sha256": "40b7622de60eb36866a5800b7a3a84b86f564306d7d2f332d826ed530e4e0c42"
+  },
+  {
+    "package": "libfcitx5-qt6-dev",
+    "version": "5.1.13-1",
+    "sha256": "f7afcf8767f778e906482cd38da3b26abd37a94a7fd6316e25d7a4eea3c9707f"
+  }
+]

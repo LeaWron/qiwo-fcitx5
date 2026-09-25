@@ -1,0 +1,62 @@
+--- a/src/rimeengine.h
++++ b/src/rimeengine.h
+@@ -162,6 +162,8 @@
+     FCITX_ADDON_DEPENDENCY_LOADER(dbus, instance_->addonManager());
+ #endif
+ 
++    std::string managedSyncTask(const std::string &id);
++    std::string managedSyncCapability() const;
+     std::vector<std::string> companionInfo() const;
+     std::string companionDeploy();
+     std::string changeDeviceId(const std::string &id);
+--- a/src/rimeengine.cpp
++++ b/src/rimeengine.cpp
+@@ -645,6 +645,8 @@
+     rimeStart(true);
+ }
+ 
++std::string RimeEngine::managedSyncTask(const std::string &id) { return qiwoSync_->start(id); }
++std::string RimeEngine::managedSyncCapability() const { return "qiwo-managed-v3-fcitx5-1"; }
+ std::vector<std::string> RimeEngine::companionInfo() const { return qiwoSync_->companionInfo(); }
+ std::string RimeEngine::companionDeploy() { return qiwoSync_->deploy(); }
+ std::string RimeEngine::changeDeviceId(const std::string &id) { return qiwoSync_->changeDeviceId(id); }
+@@ -656,7 +658,7 @@
+ bool RimeEngine::webDavSyncBusy() const { return qiwoSync_ && qiwoSync_->busy(); }
+ 
+ void RimeEngine::sync(bool userTriggered) {
+-    if (userTriggered) { startWebDavSync(); return; }
++    if (userTriggered || qiwoSync_->managed()) { startWebDavSync(); return; }
+     if (webDavSyncBusy()) return;
+     RIME_DEBUG() << "Rime Sync user data";
+     releaseAllSession(true);
+--- a/src/rimeservice.h
++++ b/src/rimeservice.h
+@@ -19,6 +19,8 @@
+ public:
+     RimeService(RimeEngine *engine);
+ 
++    std::string managedSyncTask(const std::string &id);
++    std::string managedSyncCapability();
+     std::vector<std::string> companionInfo();
+     std::string companionDeploy();
+     std::string changeDeviceId(const std::string &id);
+@@ -34,6 +36,8 @@
+ 
+ private:
+     RimeState *currentState();
++    FCITX_OBJECT_VTABLE_METHOD(managedSyncTask, "StartManagedSyncTask", "s", "s");
++    FCITX_OBJECT_VTABLE_METHOD(managedSyncCapability, "ManagedSyncCapability", "", "s");
+     FCITX_OBJECT_VTABLE_METHOD(companionInfo, "GetQiwoCompanionInfo", "", "as");
+     FCITX_OBJECT_VTABLE_METHOD(companionDeploy, "QiwoDeploy", "", "s");
+     FCITX_OBJECT_VTABLE_METHOD(changeDeviceId, "ChangeQiwoDeviceId", "s", "s");
+--- a/src/rimeservice.cpp
++++ b/src/rimeservice.cpp
+@@ -20,6 +20,8 @@
+     bus->addObjectVTable("/rime", "org.fcitx.Fcitx.Rime1", *this);
+ }
+ 
++std::string RimeService::managedSyncTask(const std::string &id) { return engine_->managedSyncTask(id); }
++std::string RimeService::managedSyncCapability() { return engine_->managedSyncCapability(); }
+ std::vector<std::string> RimeService::companionInfo() { return engine_->companionInfo(); }
+ std::string RimeService::companionDeploy() { return engine_->companionDeploy(); }
+ std::string RimeService::changeDeviceId(const std::string &id) { return engine_->changeDeviceId(id); }

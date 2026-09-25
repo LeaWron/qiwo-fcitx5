@@ -1,0 +1,30 @@
+{
+  "repositories": [
+    {
+      "path": "fcitx5-rime",
+      "url": "https://github.com/fcitx/fcitx5-rime.git",
+      "commit": "4e996319edea790495edc2c91893e9af4c4e6d6a"
+    },
+    {
+      "path": "qiwo-rime-data",
+      "url": "https://github.com/LeaWron/qiwo-rime-data.git",
+      "commit": "dd57aff560030a7d1c40317e66e071092d63c465"
+    },
+    {
+      "path": "qiwo-input-format-core",
+      "url": "https://github.com/LeaWron/qiwo-input-format-core.git",
+      "commit": "8867b3d1c096e56862ca805f436d611c9c95005b"
+    },
+    {
+      "path": "qiwo-sync-core",
+      "url": "https://github.com/LeaWron/qiwo-sync-core.git",
+      "commit": "c31b1bf0476de124a380e1ee150a6560c03caa21"
+    },
+    {
+      "path": "qiwo-companion",
+      "url": "https://github.com/LeaWron/qiwo-companion.git",
+      "commit": "eee6d34c1d21d14d9d2dc7752cd37f977c7f25c2",
+      "submodules": true
+    }
+  ]
+}

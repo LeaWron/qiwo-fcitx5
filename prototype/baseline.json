@@ -1,0 +1,11 @@
+{
+  "fcitx5_rime": {
+    "repository": "https://github.com/fcitx/fcitx5-rime.git",
+    "commit": "4e996319edea790495edc2c91893e9af4c4e6d6a",
+    "version": "5.1.14",
+    "minimum_fcitx5": "5.1.13"
+  },
+  "fcitx5_debian_version": "5.1.19-1",
+  "rime_data_commit": "dd57aff560030a7d1c40317e66e071092d63c465",
+  "scope": "isolated prototype; no system installation or production frontend"
+}

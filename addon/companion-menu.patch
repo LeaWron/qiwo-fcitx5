@@ -1,0 +1,49 @@
+--- a/src/rimeengine.h
++++ b/src/rimeengine.h
+@@ -215,6 +215,7 @@
+     SimpleAction separatorAction_;
+     SimpleAction deployAction_;
+     SimpleAction syncAction_;
++    SimpleAction companionAction_;
+ 
+     RimeEngineConfig config_;
+     std::unordered_map<std::string, std::unordered_map<std::string, bool>>
+--- a/src/rimeengine.cpp
++++ b/src/rimeengine.cpp
+@@ -226,6 +226,16 @@
+     schemaMenu_.addAction(&separatorAction_);
+     schemaMenu_.addAction(&deployAction_);
+     schemaMenu_.addAction(&syncAction_);
++
++    companionAction_.setIcon("qiwo-fcitx5");
++    companionAction_.setShortText("齐我助手");
++    companionAction_.connect<SimpleAction::Activated>([](InputContext *) {
++        // Keep the originating instance's session bus and profile. The configured
++        // launcher selects the fcitx frontend without invoking a shell.
++        startProcess({QIWO_COMPANION_PROGRAM});
++    });
++    instance_->userInterfaceManager().registerAction("qiwo-companion",
++                                                     &companionAction_);
+     globalConfigReloadHandle_ = instance_->watchEvent(
+         EventType::GlobalConfigReloaded, EventWatcherPhase::Default,
+         [this](Event &) { refreshSessionPoolPolicy(); });
+@@ -364,6 +374,7 @@
+     auto &statusArea = ic.statusArea();
+     statusArea.clearGroup(StatusGroup::InputMethod);
+     statusArea.addAction(StatusGroup::InputMethod, imAction_.get());
++    statusArea.addAction(StatusGroup::InputMethod, &companionAction_);
+ 
+     auto *rimeState = state(&ic);
+     std::string currentSchema;
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -42,3 +42,9 @@
+ target_sources(rime PRIVATE "${QIWO_ADDON_SOURCE}/sync.cpp")
+ target_include_directories(rime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+ target_compile_definitions(rime PRIVATE QIWO_SYNC_PROGRAM="${QIWO_SYNC_PROGRAM}")
++
++# Set by the companion build: system launcher or isolated trial launcher.
++if (NOT IS_ABSOLUTE "${QIWO_COMPANION_PROGRAM}")
++    message(FATAL_ERROR "QIWO_COMPANION_PROGRAM must name an absolute launcher path")
++endif()
++target_compile_definitions(rime PRIVATE QIWO_COMPANION_PROGRAM="${QIWO_COMPANION_PROGRAM}")

@@ -1,0 +1,22 @@
+name: X11 source checks
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y python3-yaml
+      - name: Python syntax and source locks
+        run: |
+          python3 -m compileall -q addon prototype tools
+          python3 -m unittest discover -s tools/tests -v
+      - name: Migration and theme contracts
+        run: |
+          python3 addon/tests/test_system_setup.py
+          python3 -m unittest discover -s prototype/tests -p test_theme.py -v

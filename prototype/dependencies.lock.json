@@ -1,0 +1,149 @@
+[
+  {
+    "package": "extra-cmake-modules",
+    "version": "6.24.0-0ubuntu1",
+    "architecture": "amd64",
+    "file": "extra-cmake-modules_6.24.0-0ubuntu1_amd64.deb",
+    "sha256": "3ea14a8e6fd9a0a2ba1f9e188fa210a2ba3d1c56591dcdc839f17110e4093b81"
+  },
+  {
+    "package": "fcitx5",
+    "version": "5.1.19-1",
+    "architecture": "amd64",
+    "file": "fcitx5_5.1.19-1_amd64.deb",
+    "sha256": "c33a300fa71d0502f6fc18037446c710b1b6771fa389f5247085a10a1d8bc094"
+  },
+  {
+    "package": "fcitx5-data",
+    "version": "5.1.19-1",
+    "architecture": "all",
+    "file": "fcitx5-data_5.1.19-1_all.deb",
+    "sha256": "a25913a02f7fc55b205d56cd05069a18d243356f16b013a30bb0fb49f6477786"
+  },
+  {
+    "package": "fcitx5-frontend-gtk3",
+    "version": "5.1.6-1",
+    "architecture": "amd64",
+    "file": "fcitx5-frontend-gtk3_5.1.6-1_amd64.deb",
+    "sha256": "8e33764c1273941efb02dd0322429150a1b14131eff98a82dfc0b975b0929262"
+  },
+  {
+    "package": "fcitx5-modules",
+    "version": "5.1.19-1",
+    "architecture": "amd64",
+    "file": "fcitx5-modules_5.1.19-1_amd64.deb",
+    "sha256": "f95a71fe517fe58df7be89575f051eb990c76b8fd92fc0526ecc8bccce74670a"
+  },
+  {
+    "package": "fcitx5-modules-dev",
+    "version": "5.1.19-1",
+    "architecture": "amd64",
+    "file": "fcitx5-modules-dev_5.1.19-1_amd64.deb",
+    "sha256": "1cc24c917015225f611df82712ecb71ede0e18fad643939496008f9ed4a2dc9a"
+  },
+  {
+    "package": "gettext",
+    "version": "0.23.2-1",
+    "architecture": "amd64",
+    "file": "gettext_0.23.2-1_amd64.deb",
+    "sha256": "6fb2dd68379bf9578af5ead58203ab322e3b1cf3a6f9562a1e4d12c18e923bfc"
+  },
+  {
+    "package": "gettext-base",
+    "version": "0.23.2-1",
+    "architecture": "amd64",
+    "file": "gettext-base_0.23.2-1_amd64.deb",
+    "sha256": "5a1a4cd407a868e766626f551646b00880fc1534db5e6d47208310a17252f306"
+  },
+  {
+    "package": "libfcitx5config-dev",
+    "version": "5.1.19-1",
+    "architecture": "amd64",
+    "file": "libfcitx5config-dev_5.1.19-1_amd64.deb",
+    "sha256": "7861a3e7aeae1b2f420228ced6f10bf76df64758a312a4b21e1ec99ff63f3f72"
+  },
+  {
+    "package": "libfcitx5config6",
+    "version": "5.1.19-1",
+    "architecture": "amd64",
+    "file": "libfcitx5config6_5.1.19-1_amd64.deb",
+    "sha256": "c965ad45ca294fa04573a5a490172caf6bfd8ebf96eab65dee64524a6764efd9"
+  },
+  {
+    "package": "libfcitx5core-dev",
+    "version": "5.1.19-1",
+    "architecture": "amd64",
+    "file": "libfcitx5core-dev_5.1.19-1_amd64.deb",
+    "sha256": "7b3a64c8c018d5d4661359619b99eb8eb33feef454d868748660e77a09cdcb99"
+  },
+  {
+    "package": "libfcitx5core7",
+    "version": "5.1.19-1",
+    "architecture": "amd64",
+    "file": "libfcitx5core7_5.1.19-1_amd64.deb",
+    "sha256": "69694cd46740cafd087456ff6d53092a91feefaf66e84731d8dc95eddef36191"
+  },
+  {
+    "package": "libfcitx5gclient2",
+    "version": "5.1.6-1",
+    "architecture": "amd64",
+    "file": "libfcitx5gclient2_5.1.6-1_amd64.deb",
+    "sha256": "c1652bbb3f50547c22d1cb5a7aa200b91965286849823d43abc454c4d64b5bd7"
+  },
+  {
+    "package": "libfcitx5utils-dev",
+    "version": "5.1.19-1",
+    "architecture": "amd64",
+    "file": "libfcitx5utils-dev_5.1.19-1_amd64.deb",
+    "sha256": "fb801f85bb78ad1677fa7d3ab3460ed54a4b6c5075b56561593811fb5def19d7"
+  },
+  {
+    "package": "libfcitx5utils2",
+    "version": "5.1.19-1",
+    "architecture": "amd64",
+    "file": "libfcitx5utils2_5.1.19-1_amd64.deb",
+    "sha256": "bb00945e5e135d509cfce848904cda97603bfd7493e005557c797c57d4aec053"
+  },
+  {
+    "package": "libgtk-3-bin",
+    "version": "3.24.52-0ubuntu1",
+    "architecture": "amd64",
+    "file": "libgtk-3-bin_3.24.52-0ubuntu1_amd64.deb",
+    "sha256": "40687ab50213d458256cf11485ba188c8ae51d6674144c49e568be3b1410f784"
+  },
+  {
+    "package": "libxcb-ewmh2",
+    "version": "0.4.2-1build1",
+    "architecture": "amd64",
+    "file": "libxcb-ewmh2_0.4.2-1build1_amd64.deb",
+    "sha256": "03494b139ce9039b03d6518665ba36dc8f24379fa19978cd7cc331d582d95cfc"
+  },
+  {
+    "package": "libxdo3",
+    "version": "1:3.20160805.1-5.1build1",
+    "architecture": "amd64",
+    "file": "libxdo3_1%3a3.20160805.1-5.1build1_amd64.deb",
+    "sha256": "b4edfb3fcb5a3b6bd2b407dbb6f7071c975db611e86774d8a3026a28133e96e5"
+  },
+  {
+    "package": "xauth",
+    "version": "1:1.1.2-1.1build1",
+    "architecture": "amd64",
+    "file": "xauth_1%3a1.1.2-1.1build1_amd64.deb",
+    "sha256": "14c923bfbd465033fa755f3ec812c3482971982a7a5f466a042be1276dde50aa"
+  },
+  {
+    "package": "xdotool",
+    "version": "1:3.20160805.1-5.1build1",
+    "architecture": "amd64",
+    "file": "xdotool_1%3a3.20160805.1-5.1build1_amd64.deb",
+    "sha256": "fda12b12adf99fa7d93cbc89baf53def35449e9ea04ec0f34dc5a92042a6a68f"
+  },
+  {
+    "package": "xvfb",
+    "version": "2:21.1.22-1ubuntu1.2",
+    "architecture": "amd64",
+    "file": "xvfb_2%3a21.1.22-1ubuntu1.2_amd64.deb",
+    "sha256": "fac5e03c7a40668d475178efb85dc63b4b391b020e0e9f499a729d2b62466fe8"
+  }
+]

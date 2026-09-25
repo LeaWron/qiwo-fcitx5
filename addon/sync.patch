@@ -1,0 +1,167 @@
+--- a/src/rimeengine.h
++++ b/src/rimeengine.h
+@@ -50,6 +50,7 @@
+ namespace fcitx::rime {
+ 
+ class RimeState;
++class QiwoSync;
+ class RimeOptionAction;
+ 
+ enum class SharedStatePolicy { FollowGlobalConfig, All, Program, No };
+@@ -131,6 +132,7 @@
+ 
+     const Configuration *getConfig() const override { return &config_; }
+     void setConfig(const RawConfig &config) override {
++        if (webDavSyncBusy()) return;
+         config_.load(config, true);
+         safeSaveAsIni(config_, "conf/rime.conf");
+         updateConfig();
+@@ -151,6 +153,7 @@
+     const auto &appOptions() const { return appOptions_; }
+ 
+     void rimeStart(bool fullcheck);
++    bool webDavSyncBusy() const;
+ 
+     RimeState *state(InputContext *ic);
+     RimeSessionPool &sessionPool() { return sessionPool_; }
+@@ -159,11 +162,17 @@
+     FCITX_ADDON_DEPENDENCY_LOADER(dbus, instance_->addonManager());
+ #endif
+ 
++    std::string startWebDavSync();
++    std::string webDavSyncStatus() const;
++    std::string webDavSyncError() const;
++    bool cancelWebDavSync();
+     void allowNotification(std::string type = "");
+     const auto &schemas() const { return schemas_; }
+     const auto &optionActions() const { return optionActions_; };
+ 
+ private:
++    friend class QiwoSync;
++    std::unique_ptr<QiwoSync> qiwoSync_;
+     static void rimeNotificationHandler(void *context, RimeSessionId session,
+                                         const char *messageTypee,
+                                         const char *messageValue);
+--- a/src/rimeengine.cpp
++++ b/src/rimeengine.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "rimeengine.h"
++#include "sync.h"
+ #include "notifications_public.h"
+ #include "rimeaction.h"
+ #include "rimestate.h"
+@@ -211,7 +212,7 @@
+                                                      &deployAction_);
+ 
+     syncAction_.setIcon("fcitx_rime_sync");
+-    syncAction_.setShortText(_("Synchronize"));
++    syncAction_.setShortText("齐我 WebDAV 同步");
+ 
+     syncAction_.connect<SimpleAction::Activated>([this](InputContext *ic) {
+         sync(/*userTriggered=*/true);
+@@ -229,12 +230,14 @@
+         EventType::GlobalConfigReloaded, EventWatcherPhase::Default,
+         [this](Event &) { refreshSessionPoolPolicy(); });
+ 
++    qiwoSync_ = std::make_unique<QiwoSync>(this);
+     allowNotification("failure");
+     reloadConfig();
+     constructed_ = true;
+ }
+ 
+ RimeEngine::~RimeEngine() {
++    qiwoSync_.reset();
+     factory_.unregister();
+     try {
+         api_->finalize();
+@@ -328,6 +331,7 @@
+ }
+ 
+ void RimeEngine::updateConfig() {
++    if (webDavSyncBusy()) return;
+     RIME_DEBUG() << "Rime UpdateConfig";
+     if (constructed_ && factory_.registered()) {
+         releaseAllSession(true);
+@@ -530,6 +534,7 @@
+     const int timeout = 3000;
+     bool blockMessage = false;
+     if (messageType == "deploy") {
++        if (qiwoSync_) qiwoSync_->deploymentFinished(messageValue);
+         tipId = "fcitx-rime-deploy";
+         icon = "fcitx_rime_deploy";
+         if (messageValue == "start") {
+@@ -632,6 +637,7 @@
+ }
+ 
+ void RimeEngine::deploy() {
++    if (webDavSyncBusy()) return;
+     RIME_DEBUG() << "Rime Deploy";
+     releaseAllSession(true);
+     api_->finalize();
+@@ -639,7 +645,15 @@
+     rimeStart(true);
+ }
+ 
++std::string RimeEngine::startWebDavSync() { return qiwoSync_->start(); }
++std::string RimeEngine::webDavSyncStatus() const { return qiwoSync_->status(); }
++std::string RimeEngine::webDavSyncError() const { return qiwoSync_->error(); }
++bool RimeEngine::cancelWebDavSync() { return qiwoSync_->cancel(); }
++bool RimeEngine::webDavSyncBusy() const { return qiwoSync_ && qiwoSync_->busy(); }
++
+ void RimeEngine::sync(bool userTriggered) {
++    if (userTriggered) { startWebDavSync(); return; }
++    if (webDavSyncBusy()) return;
+     RIME_DEBUG() << "Rime Sync user data";
+     releaseAllSession(true);
+     if (userTriggered) {
+--- a/src/rimeservice.h
++++ b/src/rimeservice.h
+@@ -19,6 +19,10 @@
+ public:
+     RimeService(RimeEngine *engine);
+ 
++    std::string startWebDavSync();
++    std::string webDavSyncStatus();
++    std::string webDavSyncError();
++    bool cancelWebDavSync();
+     void setAsciiMode(bool asciiMode);
+     bool isAsciiMode();
+     void setSchema(const std::string &schema);
+@@ -27,6 +31,10 @@
+ 
+ private:
+     RimeState *currentState();
++    FCITX_OBJECT_VTABLE_METHOD(startWebDavSync, "StartWebDavSync", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(webDavSyncStatus, "GetWebDavSyncStatus", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(webDavSyncError, "GetWebDavSyncError", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(cancelWebDavSync, "CancelWebDavSync", "", "b");
+     FCITX_OBJECT_VTABLE_METHOD(setAsciiMode, "SetAsciiMode", "b", "");
+     FCITX_OBJECT_VTABLE_METHOD(isAsciiMode, "IsAsciiMode", "", "b");
+     FCITX_OBJECT_VTABLE_METHOD(setSchema, "SetSchema", "s", "");
+--- a/src/rimeservice.cpp
++++ b/src/rimeservice.cpp
+@@ -19,6 +19,11 @@
+     auto bus = dbus->call<IDBusModule::bus>();
+     bus->addObjectVTable("/rime", "org.fcitx.Fcitx.Rime1", *this);
+ }
++
++std::string RimeService::startWebDavSync() { return engine_->startWebDavSync(); }
++std::string RimeService::webDavSyncStatus() { return engine_->webDavSyncStatus(); }
++std::string RimeService::webDavSyncError() { return engine_->webDavSyncError(); }
++bool RimeService::cancelWebDavSync() { return engine_->cancelWebDavSync(); }
+ 
+ RimeState *RimeService::currentState() {
+     auto ic = engine_->instance()->mostRecentInputContext();
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -37,3 +37,8 @@
+ target_sources(rime PRIVATE "${QIWO_ADDON_SOURCE}/spacing.cpp")
+ target_include_directories(rime PRIVATE "${QIWO_ADDON_SOURCE}" "${QIWO_FORMAT_INCLUDE}")
+ target_link_libraries(rime "${QIWO_FORMAT_LIBRARY}" ${CMAKE_DL_LIBS} m)
++
++# The worker owns only network I/O; Rime maintenance stays in the addon.
++target_sources(rime PRIVATE "${QIWO_ADDON_SOURCE}/sync.cpp")
++target_include_directories(rime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
++target_compile_definitions(rime PRIVATE QIWO_SYNC_PROGRAM="${QIWO_SYNC_PROGRAM}")

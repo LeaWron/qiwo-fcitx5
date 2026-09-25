@@ -1,0 +1,60 @@
+--- a/src/rimeengine.h
++++ b/src/rimeengine.h
+@@ -162,6 +162,9 @@
+     FCITX_ADDON_DEPENDENCY_LOADER(dbus, instance_->addonManager());
+ #endif
+ 
++    std::vector<std::string> companionInfo() const;
++    std::string companionDeploy();
++    std::string changeDeviceId(const std::string &id);
+     std::string startWebDavSync();
+     std::string webDavSyncStatus() const;
+     std::string webDavSyncError() const;
+--- a/src/rimeengine.cpp
++++ b/src/rimeengine.cpp
+@@ -645,6 +645,10 @@
+     rimeStart(true);
+ }
+ 
++std::vector<std::string> RimeEngine::companionInfo() const { return qiwoSync_->companionInfo(); }
++std::string RimeEngine::companionDeploy() { return qiwoSync_->deploy(); }
++std::string RimeEngine::changeDeviceId(const std::string &id) { return qiwoSync_->changeDeviceId(id); }
++
+ std::string RimeEngine::startWebDavSync() { return qiwoSync_->start(); }
+ std::string RimeEngine::webDavSyncStatus() const { return qiwoSync_->status(); }
+ std::string RimeEngine::webDavSyncError() const { return qiwoSync_->error(); }
+--- a/src/rimeservice.h
++++ b/src/rimeservice.h
+@@ -19,6 +19,9 @@
+ public:
+     RimeService(RimeEngine *engine);
+ 
++    std::vector<std::string> companionInfo();
++    std::string companionDeploy();
++    std::string changeDeviceId(const std::string &id);
+     std::string startWebDavSync();
+     std::string webDavSyncStatus();
+     std::string webDavSyncError();
+@@ -31,6 +34,9 @@
+ 
+ private:
+     RimeState *currentState();
++    FCITX_OBJECT_VTABLE_METHOD(companionInfo, "GetQiwoCompanionInfo", "", "as");
++    FCITX_OBJECT_VTABLE_METHOD(companionDeploy, "QiwoDeploy", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(changeDeviceId, "ChangeQiwoDeviceId", "s", "s");
+     FCITX_OBJECT_VTABLE_METHOD(startWebDavSync, "StartWebDavSync", "", "s");
+     FCITX_OBJECT_VTABLE_METHOD(webDavSyncStatus, "GetWebDavSyncStatus", "", "s");
+     FCITX_OBJECT_VTABLE_METHOD(webDavSyncError, "GetWebDavSyncError", "", "s");
+--- a/src/rimeservice.cpp
++++ b/src/rimeservice.cpp
+@@ -19,6 +19,10 @@
+     auto bus = dbus->call<IDBusModule::bus>();
+     bus->addObjectVTable("/rime", "org.fcitx.Fcitx.Rime1", *this);
+ }
++
++std::vector<std::string> RimeService::companionInfo() { return engine_->companionInfo(); }
++std::string RimeService::companionDeploy() { return engine_->companionDeploy(); }
++std::string RimeService::changeDeviceId(const std::string &id) { return engine_->changeDeviceId(id); }
+ 
+ std::string RimeService::startWebDavSync() { return engine_->startWebDavSync(); }
+ std::string RimeService::webDavSyncStatus() { return engine_->webDavSyncStatus(); }

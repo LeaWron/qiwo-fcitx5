@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>齐我输入法 · 浏览器兼容测试</title>
+<style>
+body{max-width:760px;margin:36px auto;padding:0 24px;font:18px/1.6 sans-serif;color:#202633;background:#f5f6f8}
+label{display:block;margin-top:18px}input,textarea,[contenteditable]{box-sizing:border-box;width:100%;font:22px/1.5 sans-serif;padding:12px;border:1px solid #b9c2d0;border-radius:6px;background:white}
+textarea,[contenteditable]{min-height:100px}p{font-size:16px}
+</style>
+<h1>浏览器输入测试</h1>
+<p>输入 nihao 并选词；试试 Shift 切换中英文、移动光标、选择后替换，以及切换输入框。
+Firefox 当前 X11 模式只处理单次提交内部的自动空格，分次输入应保持「你好abc」。密码框不应出现候选或自动空格。本页离线运行，不上传输入内容。</p>
+<label for="single">单行输入</label><input id="single" autofocus autocomplete="off">
+<label for="multi">多行输入</label><textarea id="multi"></textarea>
+<label for="rich">网页富文本输入</label><div id="rich" contenteditable="true" role="textbox" aria-multiline="true"></div>
+<label for="secret">密码框（只输入测试字符）</label><input id="secret" type="password" autocomplete="off">
+</html>

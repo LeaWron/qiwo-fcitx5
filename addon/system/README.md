@@ -1,0 +1,91 @@
+# X11 系统接入（Ubuntu 26.04 amd64）
+
+系统版通过 Ubuntu 的 Fcitx5、im-config 和真实桌面 D-Bus 运行。GTK / Qt 输入模块安装到系统标准目录，普通应用直接使用输入法；不需要先打开试用窗口，不依赖工作区路径。
+
+## 构建与安装
+
+首次从 Git 克隆时先按 [固定源码构建说明](../../BUILDING.md) 获取依赖并构建；以下命令用于已有构建依赖的工作区。
+
+在工作区根目录运行：
+
+```bash
+python3 qiwo-fcitx5/addon/build.py --with-companion --system
+python3 qiwo-fcitx5/addon/companion-build.py
+python3 qiwo-fcitx5/addon/app-dependencies.py
+python3 qiwo-fcitx5/addon/system/package.py
+sudo apt-get --no-remove --no-install-recommends install ./local-artifacts/qiwo-fcitx5-system/qiwo-fcitx5_0.1.0+20260926.1_amd64.deb
+```
+
+本地包包含齐我 Rime 扩展、数据、同步程序、助手，以及修复了 X11 候选位置的 GTK3 / Qt6 模块。Fcitx 运行时、设置工具和 GTK2 / GTK4 / Qt5 模块使用发行版软件包。
+
+内部 addon ID 仍为 `rime`。包声明与社区 `fcitx5-rime`、原版 GTK3 / Qt6 模块冲突并提供相应能力，避免两份插件争用同一位置。安装命令使用 `--no-remove`，已有冲突包时会停止，需要先处理冲突，不会自动移除原输入法。
+
+Qt6 模块与 `qt6-base-private-abi (= 6.10.2)` 匹配。系统升级到其他 Qt 私有 ABI 时，需要重新构建适配的软件包。当前包只针对上述系统组合，不是通用 Linux 包。
+
+## 启用
+
+以桌面用户运行，不要加 sudo：
+
+```bash
+# 从已关闭的原试用实例迁移设备 ID、词库和 WebDAV 配置：
+qiwo-fcitx5-setup enable --import-trial /absolute/path/to/local-artifacts/qiwo-fcitx5-companion/trial
+# 或为首次安装创建新的 Fcitx5 用户目录：
+qiwo-fcitx5-setup enable
+qiwo-fcitx5-setup status
+```
+
+启用脚本配置 im-config 和 KDE X11 环境，启动系统 Fcitx5。已有其他 Fcitx 用户配置时会拒绝覆盖；重复启用不重写词库或用户偏好。迁移必须先关闭整个试用窗口，避免复制正在使用的数据库。Rime 的绝对同步目录会改为正式目录，设备 ID 保持不变。IBus 的词库和配置不迁移、不删除。
+
+- Rime 用户目录：`~/.local/share/fcitx5/rime/`
+- 同步设置：`~/.config/fcitx5/conf/qiwo-webdav.json`，权限 `600`
+- 启用记录与原配置备份：`~/.local/state/qiwo-fcitx5/`
+- 助手：应用菜单的“齐我输入法设置”，或 `qiwo-fcitx5-assistant`
+- 托盘入口（`.4` 起）：选中齐我输入法后，右键 Fcitx 托盘图标 → “齐我助手”
+
+支持 XDG 自定义目录。上述为默认路径。已打开的应用可能保留原输入模块；重新打开应用，或保存工作后重新登录 X11，完成全会话环境切换。脚本不会自动注销桌面。
+
+首次启动会在正式目录重新部署方案和词库，可能需要数十秒。启动成功表示桌面服务已建立，输入验收还需等待方案部署完成。
+
+## 回退、卸载与升级
+
+```bash
+qiwo-fcitx5-setup rollback
+# 保存工作后重新登录 X11，完整恢复原输入法环境。
+sudo apt-get remove qiwo-fcitx5
+```
+
+回退会恢复原 im-config 和本脚本修改过的入口、KDE 环境配置；若这些文件后来被用户修改，会拒绝覆盖并给出路径。正式 Fcitx5 的词库、设备 ID 和同步设置保留，可再次启用。软件包卸载不删除用户词库；Fcitx 的发行版依赖也不会自动移除。应先回退，再卸载。
+
+升级时先完成正在进行的输入和同步，关闭齐我助手并退出 Fcitx5，再安装新包、运行 `qiwo-fcitx5-setup enable`。不要对运行中的实例重新部署共享文件。启用脚本识别已配置实例，保留已有偏好和数据。
+
+`0.1.0+20260925.3` 是助手与同步程序的更新，取消空间迁移，改为现有目录的设备残留清理。
+相对 `.2`，包内只有这两个可执行程序及构建记录的内容发生变化；输入模块、共享词库和
+配置入口逐文件核对一致。此更新可在同步空闲、助手已关闭时安装，无需重启 Fcitx5 或重新部署。
+安装后从“齐我输入法设置”进入“管理同步内容”，应看到“预览清理此设备残留”，不再出现“管理空间”。
+工作区试用构建与 `/usr/lib/qiwo-fcitx5/` 正式安装相互独立，更新前者不会自动更新后者。
+
+`0.1.0+20260925.4` 合并上述更新，并在原生输入法状态菜单第一层增加“齐我助手”。
+该动作使用 `/usr/bin/qiwo-fcitx5-assistant`，继承当前会话并明确选择 Fcitx 前端。
+此包还更新了 Rime 插件，因此安装后须在完成当前输入、同步空闲时重启 Fcitx5，菜单才会刷新。
+
+## 验证
+
+```bash
+python3 qiwo-fcitx5/addon/tests/test_system_setup.py
+```
+
+测试覆盖词库与设备 ID 迁移（包括 LevelDB 写前日志）、绝对同步目录修正、密码原样保留、重复启用、回退后重新启用、拒绝覆盖现有数据与后续修改。实际系统验收还应确认：会话总线的齐我接口可用、模块来自 `/usr`、普通应用能输入中文、助手读取正式目录，以及重新登录后的自动启动。
+
+X11 已知边界：Firefox GTK 不可靠的周围文本和 Element 无周围文本能力仍保守处理；多屏混合缩放及 Snap 权限需独立验收。Wayland 验证后置。
+
+## 本机接入结果（2026-09-25）
+
+已安装 `qiwo-fcitx5 0.1.0+20260925.2` 和 Fcitx5 5.1.19，启用真实桌面 D-Bus、XIM 及工具包前端，原 IBus 守护进程退出，原配置和数据保留。试用目录的 Rime 设备 ID、学习数据及同步配置已迁移到正式目录，原密码字节与 `600` 权限核对通过。
+
+真实 X11 桌面中，经 systemd 用户会话环境启动的普通 KDialog（Qt6）和 GTK3 控件均输入并返回“你好”；进程确认加载 `/usr` 下的输入模块，未使用私有总线、临时 XDG 配置或自定义模块缓存。系统 Fcitx 的映射库中没有工作区路径。桌面面板已刷新并继承 Fcitx 环境，正式助手已从 `/usr/lib/qiwo-fcitx5/qiwo-companion` 打开。旧试用桌面快捷方式已转为设置入口，旧试用菜单项隐藏。
+
+日志与验收记录：`local-artifacts/qiwo-fcitx5-system/system-install.log`、`system-enable.log`、`system-input-result.json`、`system-input-test.log`、`setup-unit-tests.log`。配置迁移与回退单元测试通过；没有为了验证自动启动而注销用户桌面，也未向真实 WebDAV 服务发起同步。首轮自动输入检查返回拼音，延长测试窗口的输入事件等待后，Qt / GTK 检查通过；不能据此认定首轮失败由部署造成，验收脚本同时增加了显式方案就绪检查。
+
+`.5` 更新助手和同步程序：清理预览包含目录，文件删除后由深到浅移除空设备目录；
+已空的设备也可单独预览清理。非空目录保留，`sync/` 根目录、本机目录和备份不会删除。
+执行期间仍须暂停其他设备同步。本次插件未变，关闭并重新打开助手即可使用新功能。

@@ -1,0 +1,81 @@
+--- a/gtk3/fcitximcontext.cpp
++++ b/gtk3/fcitximcontext.cpp
+@@ -44,6 +44,9 @@
+     GtkIMContext parent;
+ 
+     GdkWindow *client_window;
++    GtkWidget *position_widget;
++    gulong position_signal;
++    guint position_idle;
+     gulong button_press_signal;
+     bool has_rect;
+     GdkRectangle area;
+@@ -485,6 +488,25 @@
+     return FALSE;
+ }
+ 
++static gboolean refresh_x11_position(gpointer data) {
++    auto *context = FCITX_IM_CONTEXT(data);
++    context->position_idle = 0;
++    if (context->has_focus) {
++        _set_cursor_location_internal(context);
++    }
++    return G_SOURCE_REMOVE;
++}
++
++static gboolean watch_x11_position(GtkWidget *, GdkEventConfigure *,
++                                    gpointer data) {
++    auto *context = FCITX_IM_CONTEXT(data);
++    if (context->has_focus && !context->position_idle) {
++        // Wait until the toolkit has finished updating the window coordinates.
++        context->position_idle = g_idle_add(refresh_x11_position, context);
++    }
++    return FALSE;
++}
++
+ ///
+ static void fcitx_im_context_set_client_window(GtkIMContext *context,
+                                                GdkWindow *client_window) {
+@@ -501,6 +523,21 @@
+                                  (gpointer *)&oldwidget);
+     }
+ 
++    if (fcitxcontext->position_idle) {
++        g_source_remove(fcitxcontext->position_idle);
++        fcitxcontext->position_idle = 0;
++    }
++    if (fcitxcontext->position_widget) {
++        g_clear_signal_handler(&fcitxcontext->position_signal,
++                               fcitxcontext->position_widget);
++        g_object_remove_weak_pointer(G_OBJECT(fcitxcontext->position_widget),
++            reinterpret_cast<gpointer *>(&fcitxcontext->position_widget));
++        fcitxcontext->position_widget = nullptr;
++    } else {
++        // The widget may already have been destroyed and cleared the weak pointer.
++        fcitxcontext->position_signal = 0;
++    }
++
+     g_clear_signal_handler(&fcitxcontext->button_press_signal, oldwidget);
+     g_clear_object(&fcitxcontext->client_window);
+     if (!client_window) {
+@@ -508,6 +545,20 @@
+     }
+ 
+     fcitxcontext->client_window = GDK_WINDOW(g_object_ref(client_window));
++#ifdef GDK_WINDOWING_X11
++    if (GDK_IS_X11_WINDOW(client_window)) {
++        gpointer owner = nullptr;
++        gdk_window_get_user_data(gdk_window_get_toplevel(client_window), &owner);
++        if (GTK_IS_WIDGET(owner)) {
++            fcitxcontext->position_widget = GTK_WIDGET(owner);
++            g_object_add_weak_pointer(G_OBJECT(owner),
++                reinterpret_cast<gpointer *>(&fcitxcontext->position_widget));
++            fcitxcontext->position_signal = g_signal_connect(
++                owner, "configure-event", G_CALLBACK(watch_x11_position), fcitxcontext);
++        }
++    }
++#endif
++
+ 
+     GtkWidget *widget = nullptr;
+     gdk_window_get_user_data(fcitxcontext->client_window, (gpointer *)&widget);

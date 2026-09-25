@@ -1,0 +1,8 @@
+patch:
+  app_options:
+    qiwo-prototype-editor:
+      ascii_mode: false
+    qiwo-prototype-terminal:
+      ascii_mode: true
+# Synthetic application identifiers for the integration test. Actual application
+# names must be measured in the target desktop session before adding rules.
