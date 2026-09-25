@@ -40,7 +40,7 @@ class Dav(http.server.BaseHTTPRequestHandler):
                     assert not any(p.startswith(path) for p in self.directories), 'nested directory is not empty'
                     self.directories.discard(path.rstrip('/'))
                 else:self.files.pop(path,None)
-                code,data=204,b'' 
+                code,data=204,b''
             elif self.command=='MKCOL':self.directories.add(path.rstrip('/'));code,data=201,b''
             elif self.command=='PROPFIND' and path.rstrip('/') and path.rstrip('/') not in self.directories:code,data=404,b''
             elif self.command=='PROPFIND':

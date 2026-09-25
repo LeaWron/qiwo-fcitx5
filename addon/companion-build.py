@@ -37,6 +37,7 @@ for line in messages.splitlines():
         (output / "test-harness.txt").write_text(artifact["executable"] + "\n")
 # Rename a fresh inode so an already open trial assistant keeps its mapped executable.
 temp = output / "qiwo-companion.new"
-shutil.copy2(repo / "target/release/qiwo-companion", temp)
+target = Path(env.get("CARGO_TARGET_DIR", repo / "target"))
+shutil.copy2(target / "release/qiwo-companion", temp)
 temp.replace(output / "qiwo-companion")
 print(output / "qiwo-companion")
