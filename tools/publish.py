@@ -20,7 +20,14 @@ def main():
         path = output / name
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise RuntimeError('Release asset checksum mismatch: ' + name)
-        files.append(str(path))
+        if path.suffix == '.deb':
+            files.append(str(path))
+    if len(files) != 1:
+        raise RuntimeError('Expected exactly one verified binary package')
+    # Source archives include private repositories. Keep them in private build
+    # artifacts; the public download repository receives only distributable binaries.
+    checksums = output / 'release-SHA256SUMS.txt'
+    checksums.write_text(''.join(hashlib.sha256(Path(p).read_bytes()).hexdigest() + '  ' + Path(p).name + '\n' for p in files))
     target = 'LeaWron/qiwo-releases'
     pages = json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp', f'repos/{target}/releases'], text=True))
     releases = [release for page in pages for release in page]
@@ -34,10 +41,10 @@ def main():
         '安装：`sudo apt-get --no-remove install ./qiwo-fcitx5_*_amd64.deb`；'
         '以普通用户运行 `qiwo-fcitx5-setup enable`。\n\n'
         '源码、安装与回退说明：https://github.com/LeaWron/qiwo-fcitx5\n'
-        '附件包含本次构建的全部固定版本源码及校验和。\n')
+        '附件包含安装包及校验和；固定版本源码记录保存在源码仓库。\n')
     subprocess.run(['gh', 'release', 'create', tag, '--repo', target, '--draft',
         '--title', '齐我 Fcitx5 ' + tag.removeprefix('fcitx5-v'), '--notes-file', str(notes),
-        *files, str(output / 'SHA256SUMS')], check=True)
+        *files, str(checksums)], check=True)
 
 
 if __name__ == '__main__':
