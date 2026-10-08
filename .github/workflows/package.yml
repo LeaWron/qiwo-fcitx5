@@ -23,6 +23,10 @@ jobs:
         with:
           path: workspace/qiwo-fcitx5
           persist-credentials: false
+      - name: Verify publishing credentials
+        env:
+          GH_TOKEN: ${{ secrets.QIWO_RELEASES_TOKEN }}
+        run: python3 workspace/qiwo-fcitx5/tools/check-release-access.py
       - name: Rust
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup.sh

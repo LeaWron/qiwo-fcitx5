@@ -37,6 +37,8 @@ python3 qiwo-fcitx5/tools/source-bundle.py
 - `QIWO_COMPANION_DEPLOY_KEY`：`qiwo-companion` 私有源码仓库的只读 SSH 部署密钥。锁文件中的其他依赖使用公开源码；Fcitx5 自身由 Actions checkout 获取。读取源码无需发布 token。
 - `QIWO_RELEASES_TOKEN`：写入 `LeaWron/qiwo-releases` 的权限，仅标签发布需要。
 
+完整构建会先创建一个临时发布草稿、上传固定测试附件，再删除该草稿，验证发布凭据的实际写入权限；源码密钥仅用于拉取锁文件中固定的助手提交，SSH 主机密钥通过 GitHub HTTPS 元数据核验。凭据不写入源码或日志。
+
 成功后上传构建附件；标签构建会在统一下载仓库创建草稿，附安装包和校验和。完整源码包包含私有仓库，只保留在本地或私有仓库的构建附件中，不上传到公开下载仓库。已有同名发布会停止，避免无意替换已发布附件。草稿检查完成后再发布给用户。
 
 本机也可在完整构建、源码归档及校验后执行：
