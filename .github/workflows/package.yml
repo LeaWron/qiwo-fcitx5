@@ -14,7 +14,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates curl git build-essential cmake pkg-config patch \
+            ca-certificates curl git openssh-client build-essential cmake pkg-config patch \
             python3 python3-yaml desktop-file-utils libgtk-3-dev librime-dev \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
             libqt6widgets6 libfcitx5-qt6-1 libxkbcommon-dev libxcb1-dev \
@@ -23,6 +23,10 @@ jobs:
         with:
           path: workspace/qiwo-fcitx5
           persist-credentials: false
+      - name: Verify publishing credentials
+        env:
+          GH_TOKEN: ${{ secrets.QIWO_RELEASES_TOKEN }}
+        run: python3 workspace/qiwo-fcitx5/tools/check-release-access.py
       - name: Rust
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup.sh
@@ -30,18 +34,42 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned source repositories
         env:
-          SOURCES_TOKEN: ${{ secrets.QIWO_SOURCES_TOKEN }}
+          COMPANION_KEY: ${{ secrets.QIWO_COMPANION_DEPLOY_KEY }}
         run: |
-          test -n "$SOURCES_TOKEN" || { echo 'Configure QIWO_SOURCES_TOKEN with read access to the private source repositories'; exit 1; }
-          cat > /tmp/qiwo-git-credential <<'EOF'
-          #!/bin/sh
-          if [ "$1" = get ]; then
-            printf 'username=x-access-token\npassword=%s\n' "$SOURCES_TOKEN"
-          fi
-          EOF
-          chmod 700 /tmp/qiwo-git-credential
-          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=/tmp/qiwo-git-credential
-          python3 workspace/qiwo-fcitx5/tools/sources.py
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import shlex
+          import subprocess
+          import tempfile
+          import urllib.request
+
+          private_key = os.environ.pop('COMPANION_KEY', '')
+          if not private_key:
+              raise SystemExit('Configure QIWO_COMPANION_DEPLOY_KEY with read-only access to qiwo-companion')
+          with tempfile.TemporaryDirectory(prefix='qiwo-companion-', dir=os.environ['RUNNER_TEMP']) as tmp:
+              key = Path(tmp) / 'identity'
+              key.write_text(private_key.rstrip() + '\n')
+              key.chmod(0o600)
+              request = urllib.request.Request('https://api.github.com/meta',
+                                               headers={'User-Agent': 'Qiwo-source-build'})
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  host_keys = json.load(response)['ssh_keys']
+              trusted = [k for k in host_keys if k.startswith('ssh-ed25519 ')]
+              if len(trusted) != 1:
+                  raise SystemExit('GitHub SSH host key metadata is unavailable')
+              known_hosts = Path(tmp) / 'known_hosts'
+              known_hosts.write_text('github.com ' + trusted[0] + '\n')
+              env = dict(os.environ,
+                  GIT_CONFIG_COUNT='1',
+                  GIT_CONFIG_KEY_0='url.ssh://git@github.com/LeaWron/qiwo-companion.git.insteadOf',
+                  GIT_CONFIG_VALUE_0='https://github.com/LeaWron/qiwo-companion.git')
+              env['GIT_SSH_COMMAND'] = shlex.join(['ssh', '-i', str(key),
+                  '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes',
+                  '-o', 'UserKnownHostsFile=' + str(known_hosts)])
+              subprocess.run(['python3', 'workspace/qiwo-fcitx5/tools/sources.py'], env=env, check=True)
+          PY
       - name: Version and build
         env:
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
