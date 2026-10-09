@@ -13,7 +13,7 @@ python3 qiwo-fcitx5/addon/build.py --with-companion --system
 python3 qiwo-fcitx5/addon/companion-build.py
 python3 qiwo-fcitx5/addon/app-dependencies.py
 python3 qiwo-fcitx5/addon/system/package.py
-sudo apt-get --no-remove --no-install-recommends install ./local-artifacts/qiwo-fcitx5-system/qiwo-fcitx5_0.1.2_amd64.deb
+sudo apt-get --no-remove --no-install-recommends install ./local-artifacts/qiwo-fcitx5-system/qiwo-fcitx5_0.1.3_amd64.deb
 ```
 
 本地包包含齐我 Rime 扩展、数据、同步程序、助手，以及修复了 X11 候选位置的 GTK3 / Qt6 模块。Fcitx 运行时、设置工具和 GTK2 / GTK4 / Qt5 模块使用发行版软件包。
@@ -45,6 +45,14 @@ qiwo-fcitx5-setup status
 支持 XDG 自定义目录。上述为默认路径。已打开的应用可能保留原输入模块；重新打开应用，或保存工作后重新登录 X11，完成全会话环境切换。脚本不会自动注销桌面。
 
 首次启动会在正式目录重新部署方案和词库，可能需要数十秒。启动成功表示桌面服务已建立，输入验收还需等待方案部署完成。
+
+## 定时自动同步（0.1.3 起）
+
+在齐我输入法设置中填写自动同步间隔并保存：0 关闭，1–10080 分钟。旧配置默认关闭，不会因升级自动连接服务器。设置约 5 秒内生效，首次等待一个完整间隔；手动或自动同步结束（包括取消、失败）后重新计时。网络失败按同一间隔重试，不补跑休眠期间错过的周期。
+
+调度由 Fcitx5 本体执行，关闭助手仍有效；退出 Fcitx5 后停止，下次启动重新计时。正在组词、Rime 维护、部署、修改设备 ID 或安装更新时延后执行，使用手动同步相同的锁与完整同步流程。关闭自动同步不取消已经开始的任务，可在助手中单独取消。
+
+开发回归：`addon/tests/auto_sync.cpp` 验证计时、延后、重试和关闭；`python3 qiwo-fcitx5/addon/tests/desktop_auto_sync.py` 在私有 X11 / D-Bus 及临时用户目录验证无助手时定时触发、更新期间延后和实时关闭，不使用真实同步账号。
 
 ## 应用内更新（0.1.2 起）
 

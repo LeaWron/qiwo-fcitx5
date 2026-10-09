@@ -9,6 +9,7 @@
 #include <spawn.h>
 #include <sys/wait.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <fstream>
 #include <sstream>
@@ -45,14 +46,68 @@ void privateFile(const std::filesystem::path &path, const std::string &data) {
 }
 }
 
-QiwoSync::QiwoSync(RimeEngine *engine) : engine_(engine) {}
+QiwoSync::QiwoSync(RimeEngine *engine) : engine_(engine) {
+    autoSyncTimer_ = engine_->instance()->eventLoop().addTimeEvent(
+        CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + 5000000, 0,
+        [this](EventSourceTime *event, uint64_t) {
+            autoSyncTick();
+            event->setNextInterval(5000000);
+            event->setOneShot();
+            return true;
+        });
+}
 QiwoSync::~QiwoSync() {
+    autoSyncTimer_.reset();
     timer_.reset();
     if (child_ > 0) {
         kill(child_, SIGKILL);
         while (waitpid(child_, nullptr, 0) < 0 && errno == EINTR) {}
     }
     if (guardFd_ >= 0) close(guardFd_);
+}
+
+unsigned QiwoSync::autoSyncMinutes() const {
+    auto path = StandardPaths::global().userDirectory(StandardPathsType::PkgConfig)
+                / "conf/qiwo-webdav.json";
+    int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return 0;
+    struct stat meta{};
+    if (fstat(fd, &meta) || !S_ISREG(meta.st_mode) || meta.st_uid != getuid()
+        || (meta.st_mode & 0077) || meta.st_size <= 0 || meta.st_size > 65536) {
+        close(fd); return 0;
+    }
+    std::string data(static_cast<size_t>(meta.st_size), '\0');
+    size_t offset = 0;
+    while (offset < data.size()) {
+        auto n = read(fd, data.data() + offset, data.size() - offset);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        offset += n;
+    }
+    close(fd);
+    if (offset != data.size()) return 0;
+    // Rime's YAML parser accepts the JSON written atomically by the assistant.
+    RimeConfig config{};
+    auto *api = engine_->api();
+    if (!api->config_load_string(&config, data.c_str())) return 0;
+    Bool enabled = 0;
+    int minutes = 0;
+    bool valid = api->config_get_bool(&config, "enabled", &enabled) && enabled
+        && api->config_get_int(&config, "autoSyncMinutes", &minutes)
+        && minutes > 0 && minutes <= 10080;
+    api->config_close(&config);
+    return valid ? static_cast<unsigned>(minutes) : 0;
+}
+
+void QiwoSync::autoSyncTick() {
+    auto time = now(CLOCK_MONOTONIC);
+    autoSyncSchedule_.configure(autoSyncMinutes(), time);
+    if (!autoSyncSchedule_.due(time) || busy() || !updateReady() || composing()) return;
+    auto result = start();
+    // Busy/typing is deferred until the next poll; other refusals retry at the
+    // configured interval. start() uses the same native lock and sync pipeline.
+    if (result != "busy" && result != "rime-busy" && result != "composing")
+        autoSyncSchedule_.completed(time);
 }
 
 bool QiwoSync::busy() const {
@@ -151,6 +206,7 @@ std::string QiwoSync::start(const std::string &requestId) {
     if (!requestId.empty() && (requestId.size() != 64 || requestId.find_first_not_of("0123456789abcdef") != std::string::npos)) return "invalid-request";
     if (!acquireGuard()) return "busy";
     managedRequest_ = requestId;
+    syncAttempt_ = true;
     cancelled_ = false;
     error_.clear();
     status_ = requestId.empty() ? "checking" : "management";
@@ -429,6 +485,10 @@ bool QiwoSync::cancel() {
 }
 
 void QiwoSync::finish(const std::string &status, const std::string &error) {
+    if (syncAttempt_) {
+        autoSyncSchedule_.completed(now(CLOCK_MONOTONIC));
+        syncAttempt_ = false;
+    }
     status_ = status;
     error_ = error;
     managedRequest_.clear();

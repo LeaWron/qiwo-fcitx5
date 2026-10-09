@@ -11,6 +11,7 @@ cargo fetch --locked --target x86_64-unknown-linux-gnu --manifest-path qiwo-comp
 python3 "$repo/prototype/scripts/dependencies.py"
 python3 "$repo/prototype/scripts/build.py"
 python3 "$repo/addon/build.py" --with-companion --system
+ctest --test-dir local-artifacts/qiwo-fcitx5-system/test-build --output-on-failure
 python3 "$repo/addon/companion-build.py"
 python3 "$repo/addon/app-dependencies.py"
 python3 "$repo/addon/system/package.py"

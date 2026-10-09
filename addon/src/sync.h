@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include <sys/types.h>
+#include "auto_sync.h"
 
 namespace fcitx::rime {
 class RimeEngine;
@@ -41,9 +42,14 @@ private:
     void reap();
     void applyDeviceId();
     void refreshWhenReady();
+    unsigned autoSyncMinutes() const;
+    void autoSyncTick();
     RimeEngine *engine_;
     std::unique_ptr<EventSourceTime> timer_;
     std::unique_ptr<EventSourceTime> readinessTimer_;
+    std::unique_ptr<EventSourceTime> autoSyncTimer_;
+    AutoSyncSchedule autoSyncSchedule_;
+    bool syncAttempt_ = false;
     std::string status_ = "idle", error_;
     std::string userDir_, configFile_, deviceId_;
     std::string nextDeviceId_;

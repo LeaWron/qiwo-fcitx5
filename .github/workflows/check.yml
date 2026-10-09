@@ -20,3 +20,7 @@ jobs:
         run: |
           python3 -m unittest discover -s addon/tests -p 'test_system*.py' -v
           python3 -m unittest discover -s prototype/tests -p test_theme.py -v
+      - name: Automatic sync schedule
+        run: |
+          c++ -std=c++20 -Wall -Wextra -Werror -I addon/src addon/tests/auto_sync.cpp -o /tmp/auto-sync-test
+          /tmp/auto-sync-test
