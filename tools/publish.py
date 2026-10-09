@@ -7,6 +7,22 @@ import subprocess
 import sys
 
 
+def existing_release(target, tag):
+    # Ubuntu's packaged gh predates --slurp. Each response remains one JSON
+    # array, and authenticated listing includes drafts as well as public releases.
+    for page in range(1, 21):
+        releases = json.loads(subprocess.check_output(['gh', 'api',
+            f'repos/{target}/releases?per_page=100&page={page}'], text=True))
+        if not isinstance(releases, list):
+            raise RuntimeError('Invalid release-list response')
+        for release in releases:
+            if release['tag_name'] == tag:
+                return release
+        if len(releases) < 100:
+            return None
+    raise RuntimeError('Release listing exceeded the verification limit')
+
+
 def main():
     repo = Path(__file__).resolve().parents[1]
     tag = sys.argv[1]
@@ -29,9 +45,7 @@ def main():
     checksums = output / 'release-SHA256SUMS.txt'
     checksums.write_text(''.join(hashlib.sha256(Path(p).read_bytes()).hexdigest() + '  ' + Path(p).name + '\n' for p in files))
     target = 'LeaWron/qiwo-releases'
-    pages = json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp', f'repos/{target}/releases'], text=True))
-    releases = [release for page in pages for release in page]
-    existing = next((r for r in releases if r['tag_name'] == tag), None)
+    existing = existing_release(target, tag)
     if existing:
         raise RuntimeError('Release already exists; review it before uploading replacement assets')
     notes = output / 'release-notes.md'
