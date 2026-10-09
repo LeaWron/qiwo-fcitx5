@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Create a reviewable draft release; never replace an existing public release."""
 import hashlib
+import argparse
 import json
 from pathlib import Path
 import subprocess
@@ -25,9 +26,13 @@ def existing_release(target, tag):
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    tag = sys.argv[1]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('tag')
+    parser.add_argument('--artifacts', type=Path, default=repo.parent / 'local-artifacts/qiwo-fcitx5-system')
+    args = parser.parse_args()
+    tag = args.tag
     subprocess.run([sys.executable, str(repo / 'tools/check-version.py'), tag], check=True)
-    output = repo.parent / 'local-artifacts/qiwo-fcitx5-system'
+    output = args.artifacts
     files = []
     for line in (output / 'SHA256SUMS').read_text().splitlines():
         digest, name = line.split('  ', 1)
@@ -40,6 +45,8 @@ def main():
             files.append(str(path))
     if len(files) != 1:
         raise RuntimeError('Expected exactly one verified binary package')
+    if Path(files[0]).name != 'qiwo-fcitx5_' + tag.removeprefix('fcitx5-v') + '_amd64.deb':
+        raise RuntimeError('Binary package name does not match the release tag')
     # Source archives include private repositories. Keep them in private build
     # artifacts; the public download repository receives only distributable binaries.
     checksums = output / 'release-SHA256SUMS.txt'
