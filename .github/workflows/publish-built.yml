@@ -1,0 +1,66 @@
+name: Publish verified existing package
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Successful build/artifact run to recover publication from
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - run: apt-get update && apt-get install -y ca-certificates git python3 gh
+      - uses: actions/checkout@v4
+      - name: Verify and download the owned tag build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+
+          run = os.environ['SOURCE_RUN']
+          repository = os.environ['SOURCE_REPO']
+          if repository != 'LeaWron/qiwo-fcitx5' or not re.fullmatch(r'[0-9]+', run):
+              raise SystemExit('Invalid owned build reference')
+          def api(path):
+              return json.loads(subprocess.check_output(['gh', 'api', path], text=True))
+          metadata = api(f'repos/{repository}/actions/runs/{run}')
+          tag = metadata['head_branch']
+          subprocess.run(['python3', 'tools/check-version.py', tag], check=True)
+          if metadata['event'] != 'push' or metadata['status'] != 'completed':
+              raise SystemExit('The source must be a completed tag build')
+          # A release-tool failure may occur after a valid build. Require the
+          # build and artifact steps themselves to have succeeded.
+          jobs = api(f'repos/{repository}/actions/runs/{run}/jobs')['jobs']
+          package = next(job for job in jobs if job['name'] == 'package')
+          for name in ['Version and build', 'Run actions/upload-artifact@v4']:
+              if not any(step['name'] == name and step['conclusion'] == 'success' for step in package['steps']):
+                  raise SystemExit('Source package or artifact upload was not verified')
+          artifacts = api(f'repos/{repository}/actions/runs/{run}/artifacts')['artifacts']
+          if not any(a['name'] == 'qiwo-fcitx5-ubuntu26.04-amd64' and not a['expired'] for a in artifacts):
+              raise SystemExit('Verified package artifact is unavailable')
+          subprocess.run(['gh', 'run', 'download', run, '--repo', repository,
+              '--name', 'qiwo-fcitx5-ubuntu26.04-amd64', '--dir', 'verified-artifacts'], check=True)
+          Path('verified-tag').write_text(tag)
+          PY
+      - name: Verify checksums and publish draft
+        env:
+          GH_TOKEN: ${{ secrets.QIWO_RELEASES_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          tag = Path('verified-tag').read_text()
+          subprocess.run(['python3', 'tools/publish.py', tag, '--artifacts', 'verified-artifacts'], check=True)
+          PY
