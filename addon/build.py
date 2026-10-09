@@ -74,6 +74,8 @@ def build():
                            cwd=OUTPUT / "upstream", check=True)
             subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", str(ADDON / "companion-menu.patch")],
                            cwd=OUTPUT / "upstream", check=True)
+            subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", str(ADDON / "update.patch")],
+                           cwd=OUTPUT / "upstream", check=True)
         digest = hashlib.sha256()
         for file in sorted(sync_core.rglob("*")):
             if file.is_file() and "target" not in file.parts and ".git" not in file.parts and (file.suffix == ".rs" or file.name in ("Cargo.toml", "Cargo.lock")):

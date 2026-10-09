@@ -22,6 +22,9 @@ public:
     std::vector<std::string> companionInfo() const;
     bool cancel();
     bool busy() const;
+    std::string beginUpdate();
+    bool endUpdate();
+    bool updateReady() const;
     const std::string &status() const { return status_; }
     const std::string &error() const { return error_; }
     void deploymentFinished(const std::string &value);

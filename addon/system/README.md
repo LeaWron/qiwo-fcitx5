@@ -13,7 +13,7 @@ python3 qiwo-fcitx5/addon/build.py --with-companion --system
 python3 qiwo-fcitx5/addon/companion-build.py
 python3 qiwo-fcitx5/addon/app-dependencies.py
 python3 qiwo-fcitx5/addon/system/package.py
-sudo apt-get --no-remove --no-install-recommends install ./local-artifacts/qiwo-fcitx5-system/qiwo-fcitx5_0.1.1_amd64.deb
+sudo apt-get --no-remove --no-install-recommends install ./local-artifacts/qiwo-fcitx5-system/qiwo-fcitx5_0.1.2_amd64.deb
 ```
 
 本地包包含齐我 Rime 扩展、数据、同步程序、助手，以及修复了 X11 候选位置的 GTK3 / Qt6 模块。Fcitx 运行时、设置工具和 GTK2 / GTK4 / Qt5 模块使用发行版软件包。
@@ -45,6 +45,16 @@ qiwo-fcitx5-setup status
 支持 XDG 自定义目录。上述为默认路径。已打开的应用可能保留原输入模块；重新打开应用，或保存工作后重新登录 X11，完成全会话环境切换。脚本不会自动注销桌面。
 
 首次启动会在正式目录重新部署方案和词库，可能需要数十秒。启动成功表示桌面服务已建立，输入验收还需等待方案部署完成。
+
+## 应用内更新（0.1.2 起）
+
+从应用菜单打开“齐我输入法设置”，会自动检查 `fcitx5-v*` 正式发布；也可点击“检查更新”，或从输入法托盘菜单进入“检查更新”。有新版本时点击“立即更新”，完成系统授权后，程序会恢复输入法并重新打开新版助手。
+
+更新先核对版本、架构、发布地址、下载大小和 SHA-256，再检查 APT 安装条件。当前输入、同步、部署或内容管理未结束时不能安装。输入法进程完全退出后才备份词库，随后通过系统 APT 安装，保留设备 ID、学习数据及同步配置。下载或校验失败不会关闭输入法；取消授权后恢复原实例。未保存的设置须先保存，避免重启助手时丢失修改。
+
+首次从 0.1.1 升级，需要手动安装一次 0.1.2；旧版助手未包含更新组件。后续更新可直接在设置窗口中完成。隔离运行环境和私有测试总线不安装系统更新。
+
+更新状态、日志和保留的词库备份位于 `~/.local/state/qiwo-fcitx5/updater/`，支持 XDG 自定义状态目录。只有桌面用户可读取这些文件，更新过程不访问 GitHub CI 密钥，也不运行 WebDAV 同步。
 
 ## 回退、卸载与升级
 

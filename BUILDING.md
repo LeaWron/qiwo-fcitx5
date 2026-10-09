@@ -44,7 +44,7 @@ python3 qiwo-fcitx5/tools/source-bundle.py
 本机也可在完整构建、源码归档及校验后执行：
 
 ```sh
-python3 qiwo-fcitx5/tools/publish.py fcitx5-v0.1.1
+python3 qiwo-fcitx5/tools/publish.py fcitx5-v0.1.2
 ```
 
-应用内自动更新尚未接入 Fcitx5 通道；当前升级使用 deb。不要将 IBus 的 `lin-v*` 安装包用于升级 Fcitx5。
+0.1.2 起，设置助手从 `fcitx5-v*` 正式通道检查并安装 deb 更新，助手随输入法一同升级。发布附件必须保留准确的文件名和 GitHub SHA-256 digest；草稿和预发布版本不进入应用内通道。不要将 IBus 的 `lin-v*` 安装包用于升级 Fcitx5。

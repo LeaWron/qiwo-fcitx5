@@ -14,4 +14,4 @@ python3 "$repo/addon/build.py" --with-companion --system
 python3 "$repo/addon/companion-build.py"
 python3 "$repo/addon/app-dependencies.py"
 python3 "$repo/addon/system/package.py"
-python3 "$repo/addon/tests/test_system_setup.py"
+python3 -m unittest discover -s "$repo/addon/tests" -p 'test_system*.py' -v

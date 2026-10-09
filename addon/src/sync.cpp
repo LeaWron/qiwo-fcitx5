@@ -58,7 +58,32 @@ QiwoSync::~QiwoSync() {
 bool QiwoSync::busy() const {
     return status_ == "management" || status_ == "preparing-import" || status_ == "checking" || status_ == "exporting" || status_ == "network"
         || status_ == "waiting-for-idle" || status_ == "merging" || status_ == "deploying"
-        || status_ == "cancelling" || status_ == "changing-device-id";
+        || status_ == "cancelling" || status_ == "changing-device-id" || status_ == "updating";
+}
+
+bool QiwoSync::updateReady() const {
+    auto *api = engine_->api();
+    auto *id = api->get_user_id();
+    return !api->is_maintenance_mode() && id && *id;
+}
+
+std::string QiwoSync::beginUpdate() {
+    if (busy()) return "busy";
+    if (!updateReady()) return "rime-busy";
+    if (composing()) return "composing";
+    if (!acquireGuard()) return "busy";
+    status_ = "updating";
+    error_.clear();
+    // If the installer cannot stop the daemon, release this reservation.
+    deadline_ = now(CLOCK_MONOTONIC) + 30000000;
+    watch();
+    return "ready";
+}
+
+bool QiwoSync::endUpdate() {
+    if (status_ != "updating") return false;
+    finish("idle");
+    return true;
 }
 
 bool QiwoSync::composing() const {
@@ -350,6 +375,10 @@ void QiwoSync::reap() {
 }
 
 void QiwoSync::tick() {
+    if (status_ == "updating") {
+        if (now(CLOCK_MONOTONIC) >= deadline_) endUpdate();
+        return;
+    }
     if (status_ == "changing-device-id" && !identityStarted_) { applyDeviceId(); return; }
     if (child_ > 0) {
         if (now(CLOCK_MONOTONIC) >= deadline_ && status_ != "cancelling") {
@@ -390,7 +419,7 @@ void QiwoSync::tick() {
 }
 
 bool QiwoSync::cancel() {
-    if (status_ == "changing-device-id") return false;
+    if (status_ == "changing-device-id" || status_ == "updating") return false;
     if (!busy()) return false;
     cancelled_ = true;
     if (child_ > 0) { status_ = "cancelling"; kill(child_, SIGKILL); }

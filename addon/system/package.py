@@ -12,7 +12,7 @@ WORKSPACE = HERE.parents[2]
 ARTIFACTS = WORKSPACE / 'local-artifacts'
 SYSTEM = ARTIFACTS / 'qiwo-fcitx5-system'
 APPS = ARTIFACTS / 'qiwo-fcitx5-apps'
-VERSION = '0.1.1'
+VERSION = '0.1.2'
 
 
 def put(root, path, text, mode=0o644):
@@ -53,6 +53,9 @@ def main():
     copy(root, args.companion, '/usr/lib/qiwo-fcitx5/qiwo-companion')
     copy(root, HERE / 'setup.py', '/usr/bin/qiwo-fcitx5-setup')
     (root / 'usr/bin/qiwo-fcitx5-setup').chmod(0o755)
+    copy(root, HERE / 'update.py', '/usr/bin/qiwo-fcitx5-update')
+    (root / 'usr/bin/qiwo-fcitx5-update').chmod(0o755)
+    put(root, '/usr/share/qiwo-fcitx5/VERSION', VERSION + '\n')
     put(root, '/usr/bin/qiwo-fcitx5-assistant',
         '#!/bin/sh\nexec /usr/lib/qiwo-fcitx5/qiwo-companion --frontend fcitx5-rime "$@"\n', 0o755)
     copy(root, HERE / 'qiwo.png', '/usr/share/icons/hicolor/128x128/apps/qiwo-fcitx5.png')

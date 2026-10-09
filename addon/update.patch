@@ -1,0 +1,93 @@
+--- a/src/rimeengine.h
++++ b/src/rimeengine.h
+@@ -164,6 +164,9 @@
+ 
+     std::string managedSyncTask(const std::string &id);
+     std::string managedSyncCapability() const;
++    std::string beginQiwoUpdate();
++    bool endQiwoUpdate();
++    bool qiwoUpdateReady() const;
+     std::vector<std::string> companionInfo() const;
+     std::string companionDeploy();
+     std::string changeDeviceId(const std::string &id);
+--- a/src/rimeengine.cpp
++++ b/src/rimeengine.cpp
+@@ -658,6 +658,10 @@
+ 
+ std::string RimeEngine::managedSyncTask(const std::string &id) { return qiwoSync_->start(id); }
+ std::string RimeEngine::managedSyncCapability() const { return "qiwo-managed-v3-fcitx5-1"; }
++std::string RimeEngine::beginQiwoUpdate() { return qiwoSync_->beginUpdate(); }
++bool RimeEngine::endQiwoUpdate() { return qiwoSync_->endUpdate(); }
++bool RimeEngine::qiwoUpdateReady() const { return qiwoSync_->updateReady(); }
++
+ std::vector<std::string> RimeEngine::companionInfo() const { return qiwoSync_->companionInfo(); }
+ std::string RimeEngine::companionDeploy() { return qiwoSync_->deploy(); }
+ std::string RimeEngine::changeDeviceId(const std::string &id) { return qiwoSync_->changeDeviceId(id); }
+--- a/src/rimeservice.h
++++ b/src/rimeservice.h
+@@ -21,6 +21,9 @@
+ 
+     std::string managedSyncTask(const std::string &id);
+     std::string managedSyncCapability();
++    std::string beginQiwoUpdate();
++    bool endQiwoUpdate();
++    bool qiwoUpdateReady();
+     std::vector<std::string> companionInfo();
+     std::string companionDeploy();
+     std::string changeDeviceId(const std::string &id);
+@@ -38,6 +41,9 @@
+     RimeState *currentState();
+     FCITX_OBJECT_VTABLE_METHOD(managedSyncTask, "StartManagedSyncTask", "s", "s");
+     FCITX_OBJECT_VTABLE_METHOD(managedSyncCapability, "ManagedSyncCapability", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(beginQiwoUpdate, "BeginQiwoUpdate", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(endQiwoUpdate, "EndQiwoUpdate", "", "b");
++    FCITX_OBJECT_VTABLE_METHOD(qiwoUpdateReady, "QiwoUpdateReady", "", "b");
+     FCITX_OBJECT_VTABLE_METHOD(companionInfo, "GetQiwoCompanionInfo", "", "as");
+     FCITX_OBJECT_VTABLE_METHOD(companionDeploy, "QiwoDeploy", "", "s");
+     FCITX_OBJECT_VTABLE_METHOD(changeDeviceId, "ChangeQiwoDeviceId", "s", "s");
+--- a/src/rimeservice.cpp
++++ b/src/rimeservice.cpp
+@@ -22,6 +22,10 @@
+ 
+ std::string RimeService::managedSyncTask(const std::string &id) { return engine_->managedSyncTask(id); }
+ std::string RimeService::managedSyncCapability() { return engine_->managedSyncCapability(); }
++std::string RimeService::beginQiwoUpdate() { return engine_->beginQiwoUpdate(); }
++bool RimeService::endQiwoUpdate() { return engine_->endQiwoUpdate(); }
++bool RimeService::qiwoUpdateReady() { return engine_->qiwoUpdateReady(); }
++
+ std::vector<std::string> RimeService::companionInfo() { return engine_->companionInfo(); }
+ std::string RimeService::companionDeploy() { return engine_->companionDeploy(); }
+ std::string RimeService::changeDeviceId(const std::string &id) { return engine_->changeDeviceId(id); }
+--- a/src/rimeengine.h
++++ b/src/rimeengine.h
+@@ -219,6 +219,7 @@
+     SimpleAction deployAction_;
+     SimpleAction syncAction_;
+     SimpleAction companionAction_;
++    SimpleAction checkUpdateAction_;
+ 
+     RimeEngineConfig config_;
+     std::unordered_map<std::string, std::unordered_map<std::string, bool>>
+--- a/src/rimeengine.cpp
++++ b/src/rimeengine.cpp
+@@ -236,6 +236,12 @@
+     });
+     instance_->userInterfaceManager().registerAction("qiwo-companion",
+                                                      &companionAction_);
++    checkUpdateAction_.setIcon("software-update-available");
++    checkUpdateAction_.setShortText("检查更新");
++    checkUpdateAction_.connect<SimpleAction::Activated>([](InputContext *) {
++        startProcess({QIWO_COMPANION_PROGRAM, "--update-ime"});
++    });
++    instance_->userInterfaceManager().registerAction("qiwo-check-update", &checkUpdateAction_);
+     globalConfigReloadHandle_ = instance_->watchEvent(
+         EventType::GlobalConfigReloaded, EventWatcherPhase::Default,
+         [this](Event &) { refreshSessionPoolPolicy(); });
+@@ -375,6 +381,7 @@
+     statusArea.clearGroup(StatusGroup::InputMethod);
+     statusArea.addAction(StatusGroup::InputMethod, imAction_.get());
+     statusArea.addAction(StatusGroup::InputMethod, &companionAction_);
++    statusArea.addAction(StatusGroup::InputMethod, &checkUpdateAction_);
+ 
+     auto *rimeState = state(&ic);
+     std::string currentSchema;

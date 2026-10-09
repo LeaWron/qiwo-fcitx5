@@ -18,5 +18,5 @@ jobs:
           python3 -m unittest discover -s tools/tests -v
       - name: Migration and theme contracts
         run: |
-          python3 addon/tests/test_system_setup.py
+          python3 -m unittest discover -s addon/tests -p 'test_system*.py' -v
           python3 -m unittest discover -s prototype/tests -p test_theme.py -v
