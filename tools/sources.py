@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import tomllib
 
 
 def git(path, *args):
@@ -21,6 +22,11 @@ def verify(repo):
             raise RuntimeError(f'{path}: revision differs from sources.lock.json')
         if git(path, 'status', '--porcelain', '--untracked-files=all'):
             raise RuntimeError(f'{path}: release sources must be clean')
+        if item['path'] == 'qiwo-companion':
+            version = tomllib.loads((path / 'src-tauri/Cargo.toml').read_text())['package']['version']
+            ui_version = json.loads((path / 'src-tauri/tauri.conf.json').read_text())['version']
+            if item.get('release') != 'companion-v' + version or ui_version != version:
+                raise RuntimeError('Companion source version differs from pinned shared release')
         if item.get('submodules'):
             states = git(path, 'submodule', 'status', '--recursive').splitlines()
             # check_output.strip() strips the first space, but not a + or -.

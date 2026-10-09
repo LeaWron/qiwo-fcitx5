@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from companion_release import load_manifest
 
 
 def existing_release(target, tag):
@@ -22,6 +24,16 @@ def existing_release(target, tag):
         if len(releases) < 100:
             return None
     raise RuntimeError('Release listing exceeded the verification limit')
+
+
+def verify_shared_companion(repo):
+    entries = json.loads((repo / 'sources.lock.json').read_text())['repositories']
+    companion = next(item for item in entries if item['path'] == 'qiwo-companion')
+    tag = companion.get('release', '')
+    if not tag.startswith('companion-v'):
+        raise RuntimeError('Fcitx5 must pin a shared companion release')
+    load_manifest({'version': tag.removeprefix('companion-v'), 'sourceCommit': companion['commit']})
+    print('Shared companion is formally published for all desktop platforms')
 
 
 def main():
@@ -51,6 +63,7 @@ def main():
     # artifacts; the public download repository receives only distributable binaries.
     checksums = output / 'release-SHA256SUMS.txt'
     checksums.write_text(''.join(hashlib.sha256(Path(p).read_bytes()).hexdigest() + '  ' + Path(p).name + '\n' for p in files))
+    verify_shared_companion(repo)
     target = 'LeaWron/qiwo-releases'
     existing = existing_release(target, tag)
     if existing:

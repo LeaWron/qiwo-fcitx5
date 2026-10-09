@@ -44,7 +44,9 @@ python3 qiwo-fcitx5/tools/source-bundle.py
 本机也可在完整构建、源码归档及校验后执行：
 
 ```sh
-python3 qiwo-fcitx5/tools/publish.py fcitx5-v0.1.3
+python3 qiwo-fcitx5/tools/publish.py fcitx5-v0.1.4
 ```
 
 0.1.2 起，设置助手从 `fcitx5-v*` 正式通道检查并安装 deb 更新，助手随输入法一同升级。发布附件必须保留准确的文件名和 GitHub SHA-256 digest；草稿和预发布版本不进入应用内通道。不要将 IBus 的 `lin-v*` 安装包用于升级 Fcitx5。
+
+助手与桌面各端共用 `companion-v*` 通用发布基线。锁文件同时记录助手源码提交和通用标签；本地编译前核对源版本，正式发布前校验公开的 `companion-manifest.json`。通用三端发布未完成、缺少附件或源码不匹配时，Fcitx5 不得先公开。

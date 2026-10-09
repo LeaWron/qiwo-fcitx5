@@ -13,7 +13,7 @@ python3 qiwo-fcitx5/addon/build.py --with-companion --system
 python3 qiwo-fcitx5/addon/companion-build.py
 python3 qiwo-fcitx5/addon/app-dependencies.py
 python3 qiwo-fcitx5/addon/system/package.py
-sudo apt-get --no-remove --no-install-recommends install ./local-artifacts/qiwo-fcitx5-system/qiwo-fcitx5_0.1.3_amd64.deb
+sudo apt-get --no-remove --no-install-recommends install ./local-artifacts/qiwo-fcitx5-system/qiwo-fcitx5_0.1.4_amd64.deb
 ```
 
 本地包包含齐我 Rime 扩展、数据、同步程序、助手，以及修复了 X11 候选位置的 GTK3 / Qt6 模块。Fcitx 运行时、设置工具和 GTK2 / GTK4 / Qt5 模块使用发行版软件包。
@@ -115,3 +115,7 @@ X11 已知边界：Firefox GTK 不可靠的周围文本和 Element 无周围文�
 `.5` 更新助手和同步程序：清理预览包含目录，文件删除后由深到浅移除空设备目录；
 已空的设备也可单独预览清理。非空目录保留，`sync/` 根目录、本机目录和备份不会删除。
 执行期间仍须暂停其他设备同步。本次插件未变，关闭并重新打开助手即可使用新功能。
+
+## 助手版本
+
+0.1.4 内置通用齐我助手 0.1.11，使用同一版本的源码提交。窗口分别显示助手与输入法版本，检查更新同时查询通用助手发布；助手随 Fcitx5 整包升级。发布流程要求通用助手三端正式发布完成，防止本端助手版本领先通用通道。
