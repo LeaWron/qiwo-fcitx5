@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Assemble the Ubuntu 26.04 amd64 system package from verified builds."""
 import hashlib
+import os
 import argparse
 import json
 from pathlib import Path
@@ -50,6 +51,15 @@ def main():
          '/usr/lib/x86_64-linux-gnu/qt6/plugins/platforminputcontexts/libfcitx5platforminputcontextplugin.so')
     copy(root, APPS / 'gtk-x11/im-fcitx5.so',
          '/usr/lib/x86_64-linux-gnu/gtk-3.0/3.0.0/immodules/im-fcitx5.so')
+    companion_metadata = None
+    if os.environ.get('QIWO_RELEASE_BUILD') == '1':
+        companion_metadata = json.loads((args.companion.parent / 'shared-assistant.json').read_text())
+        sources = json.loads((WORKSPACE / 'qiwo-fcitx5/sources.lock.json').read_text())['repositories']
+        expected = next(item for item in sources if item['path'] == 'qiwo-companion')
+        if (companion_metadata['sourceCommit'] != expected['commit'] or
+            'companion-v' + companion_metadata['version'] != expected['release'] or
+            hashlib.sha256(args.companion.read_bytes()).hexdigest() != companion_metadata['binarySha256']):
+            raise RuntimeError('Package assistant does not match the published common release')
     copy(root, args.companion, '/usr/lib/qiwo-fcitx5/qiwo-companion')
     copy(root, HERE / 'setup.py', '/usr/bin/qiwo-fcitx5-setup')
     (root / 'usr/bin/qiwo-fcitx5-setup').chmod(0o755)
@@ -87,6 +97,10 @@ def main():
     for name in ('qt-x11-cursor.patch', 'gtk-x11-cursor.patch'):
         copy(root, HERE.parent / name, '/usr/share/doc/qiwo-fcitx5/' + name)
     copy(root, SYSTEM / 'build-info.json', '/usr/share/qiwo-fcitx5/build-info.json')
+    if companion_metadata:
+        info = root / 'usr/share/qiwo-fcitx5/build-info.json'
+        metadata = json.loads(info.read_text());metadata['companion'] = companion_metadata
+        info.write_text(json.dumps(metadata, indent=2) + '\n')
     for plugin in (root / 'usr/lib/x86_64-linux-gnu/fcitx5/librime.so',
                    root / 'usr/lib/x86_64-linux-gnu/qt6/plugins/platforminputcontexts/libfcitx5platforminputcontextplugin.so',
                    root / 'usr/lib/x86_64-linux-gnu/gtk-3.0/3.0.0/immodules/im-fcitx5.so'):

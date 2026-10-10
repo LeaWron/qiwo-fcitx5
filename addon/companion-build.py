@@ -32,6 +32,10 @@ if os.environ.get("QIWO_RELEASE_BUILD") == "1":
         temporary = output / "qiwo-companion.new"
         shutil.copy2(candidates[0], temporary)
         temporary.replace(output / "qiwo-companion")
+    import hashlib
+    metadata = dict(lock, binarySha256=hashlib.sha256((output / "qiwo-companion").read_bytes()).hexdigest(),
+                    origin="published common Linux assistant")
+    (output / "shared-assistant.json").write_text(json.dumps(metadata, indent=2) + "\n")
     print(output / "qiwo-companion")
     sys.exit(0)
 elif sdk.is_dir():
