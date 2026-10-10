@@ -465,7 +465,7 @@ void QiwoSync::native(const std::string &stage) {
         return;
     }
     if (stage == "deploying") engine_->needRefreshAppOption_ = true;
-    bool started = stage == "deploying" ? engine_->api()->start_maintenance(true) : engine_->api()->sync_user_data();
+    bool started = stage == "deploying" ? engine_->api()->start_maintenance(true) : qiwo_rime_start_snapshot_merge(engine_->api());
     if (!started) { acknowledge(false);finish("failed", stage + "-not-started"); }
 }
 
