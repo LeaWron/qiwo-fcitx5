@@ -16,6 +16,24 @@ if os.environ.get("QIWO_RELEASE_BUILD") == "1":
     sys.path.insert(0, str(WORKSPACE / "qiwo-fcitx5/tools"))
     from sources import verify
     verify(WORKSPACE / "qiwo-fcitx5")
+    # Formal packages reuse the published common assistant, never a platform fork.
+    from companion_release import download
+    import tempfile
+    entries = json.loads((WORKSPACE / "qiwo-fcitx5/sources.lock.json").read_text())["repositories"]
+    source = next(item for item in entries if item["path"] == "qiwo-companion")
+    lock = {"version": source["release"].removeprefix("companion-v"), "sourceCommit": source["commit"]}
+    output.mkdir(parents=True, exist_ok=True)
+    artifact = download(lock, "Linux", output / "release-assets")
+    with tempfile.TemporaryDirectory(prefix="qiwo-shared-assistant-") as staging:
+        subprocess.run(["dpkg-deb", "-x", str(artifact), staging], check=True)
+        candidates = [path for path in Path(staging).rglob("qiwo-companion") if path.is_file()]
+        if len(candidates) != 1:
+            raise RuntimeError("Expected exactly one published assistant executable")
+        temporary = output / "qiwo-companion.new"
+        shutil.copy2(candidates[0], temporary)
+        temporary.replace(output / "qiwo-companion")
+    print(output / "qiwo-companion")
+    sys.exit(0)
 elif sdk.is_dir():
     env.setdefault("PKG_CONFIG_PATH", str(sdk / "usr/lib/x86_64-linux-gnu/pkgconfig"))
     env.setdefault("LIBRARY_PATH", str(sdk / "usr/lib/x86_64-linux-gnu"))
