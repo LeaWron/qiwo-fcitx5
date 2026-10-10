@@ -23,9 +23,9 @@
     {
       "path": "qiwo-companion",
       "url": "https://github.com/LeaWron/qiwo-companion.git",
-      "commit": "2189f87d8f2277230e4ff5c1fbc5777d0a68c56d",
+      "commit": "0f78ddc45a36850c44fbebab557c774846ddbdf4",
       "submodules": true,
-      "release": "companion-v0.1.12"
+      "release": "companion-v0.1.13"
     }
   ]
 }
