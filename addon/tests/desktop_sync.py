@@ -98,6 +98,8 @@ def exercise(env, xdo, snapshot, english):
     assert not Dav.methods, "invalid config contacted the server"
     config.chmod(0o600)
     (user / "custom_phrase.txt").write_text("本地同步测试\tzzlocal\t1\n")
+    compiled_path = user / "build/rime_frost.schema.yaml"
+    compiled_before = (compiled_path.read_bytes(), compiled_path.stat().st_mtime_ns)
     # Rime-compatible remote snapshot that must be merged, not merely downloaded.
     remote = b"# Rime user dictionary\n#@/db_name\trime_frost\n#@/db_type\tuserdb\n#@/rime_version\t1.16.1\n#@/tick\t100\n#@/user_id\tother-device\n" + "qi wo tong bu hui gui \t齐我同步回归\tc=100 d=100 t=100\n".encode()
     Dav.files = {"sync/other-device/rime_frost.userdb.txt": remote,
@@ -128,7 +130,8 @@ def exercise(env, xdo, snapshot, english):
     assert "你好" in Dav.files[f"sync/{device}/rime_frost.userdb.txt"].decode()
     assert "齐我同步回归" in (user / "sync" / device / "rime_frost.userdb.txt").read_text(), "remote dictionary was not merged"
     schema = yaml.safe_load((user / "build/rime_frost.schema.yaml").read_text())
-    assert schema["menu"]["page_size"] != 6, "sync must not compile downloaded configuration"
+    assert (compiled_path.read_bytes(), compiled_path.stat().st_mtime_ns) == compiled_before, "sync must not compile downloaded configuration"
+    assert schema["menu"]["page_size"] != 6
     helper = str(OUTPUT / "install/libexec/qiwo-rime-sync")
     candidates = list(OUTPUT.rglob("qiwo-rime-sync"))
     helper = str(next(p for p in candidates if p.is_file() and "/target/" not in str(p)))
@@ -192,6 +195,10 @@ if __name__ == "__main__":
     thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
     config = OUTPUT / "trial-autotest/config/fcitx5/conf/qiwo-webdav.json"
     if config.exists(): raise RuntimeError("Refusing to overwrite existing test settings")
+    profile = OUTPUT / "trial-autotest"
+    if (profile / "session.json").exists(): raise RuntimeError("Refusing to replace an active test profile")
+    if profile.exists():
+        profile.rename(OUTPUT / f"trial-autotest-previous-{time.time_ns()}")
     try:
         main(after_input=exercise, modes=(False,))
         assert all(not Path(f"/proc/{pid}").exists() for pid in EXIT_WORKERS), "worker leaked on shutdown"
