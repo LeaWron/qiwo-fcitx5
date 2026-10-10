@@ -56,8 +56,12 @@ def child(root, exercise=None):
             if exercise:
                 exercise(root, call)
             else:
+                assert call('CleanupTaskCapability') == 'qiwo-cleanup-v2'
+                assert call('CancelManagedSyncTask', 'f' * 64) is False
                 identity = info[3]
                 assert call('BeginQiwoUpdate') == 'ready'
+                assert call('GetWebDavSyncStatus') == 'updating'
+                assert call('CancelManagedSyncTask', 'f' * 64) is False
                 assert call('GetWebDavSyncStatus') == 'updating'
                 assert call('StartWebDavSync') == call('QiwoDeploy') == call('ChangeQiwoDeviceId', 'blocked-update-id') == 'busy'
                 assert call('CancelWebDavSync') is False
