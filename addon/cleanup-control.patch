@@ -1,0 +1,51 @@
+--- a/src/rimeengine.h
++++ b/src/rimeengine.h
+@@ -164,6 +164,7 @@
+ 
+     std::string managedSyncTask(const std::string &id);
+     std::string managedSyncCapability() const;
++    bool cancelManagedTask(const std::string &id);
+     std::string beginQiwoUpdate();
+     bool endQiwoUpdate();
+     bool qiwoUpdateReady() const;
+--- a/src/rimeengine.cpp
++++ b/src/rimeengine.cpp
+@@ -665,6 +665,7 @@
+ 
+ std::string RimeEngine::managedSyncTask(const std::string &id) { return qiwoSync_->start(id); }
+ std::string RimeEngine::managedSyncCapability() const { return "qiwo-managed-v3-fcitx5-1"; }
++bool RimeEngine::cancelManagedTask(const std::string &id) { return qiwoSync_->cancelManaged(id); }
+ std::string RimeEngine::beginQiwoUpdate() { return qiwoSync_->beginUpdate(); }
+ bool RimeEngine::endQiwoUpdate() { return qiwoSync_->endUpdate(); }
+ bool RimeEngine::qiwoUpdateReady() const { return qiwoSync_->updateReady(); }
+--- a/src/rimeservice.h
++++ b/src/rimeservice.h
+@@ -21,6 +21,8 @@
+ 
+     std::string managedSyncTask(const std::string &id);
+     std::string managedSyncCapability();
++    bool cancelManagedTask(const std::string &id);
++    std::string cleanupCapability();
+     std::string beginQiwoUpdate();
+     bool endQiwoUpdate();
+     bool qiwoUpdateReady();
+@@ -41,6 +43,8 @@
+     RimeState *currentState();
+     FCITX_OBJECT_VTABLE_METHOD(managedSyncTask, "StartManagedSyncTask", "s", "s");
+     FCITX_OBJECT_VTABLE_METHOD(managedSyncCapability, "ManagedSyncCapability", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(cancelManagedTask, "CancelManagedSyncTask", "s", "b");
++    FCITX_OBJECT_VTABLE_METHOD(cleanupCapability, "CleanupTaskCapability", "", "s");
+     FCITX_OBJECT_VTABLE_METHOD(beginQiwoUpdate, "BeginQiwoUpdate", "", "s");
+     FCITX_OBJECT_VTABLE_METHOD(endQiwoUpdate, "EndQiwoUpdate", "", "b");
+     FCITX_OBJECT_VTABLE_METHOD(qiwoUpdateReady, "QiwoUpdateReady", "", "b");
+--- a/src/rimeservice.cpp
++++ b/src/rimeservice.cpp
+@@ -22,6 +22,8 @@
+ 
+ std::string RimeService::managedSyncTask(const std::string &id) { return engine_->managedSyncTask(id); }
+ std::string RimeService::managedSyncCapability() { return engine_->managedSyncCapability(); }
++bool RimeService::cancelManagedTask(const std::string &id) { return engine_->cancelManagedTask(id); }
++std::string RimeService::cleanupCapability() { return "qiwo-cleanup-v2"; }
+ std::string RimeService::beginQiwoUpdate() { return engine_->beginQiwoUpdate(); }
+ bool RimeService::endQiwoUpdate() { return engine_->endQiwoUpdate(); }
+ bool RimeService::qiwoUpdateReady() { return engine_->qiwoUpdateReady(); }

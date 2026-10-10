@@ -474,6 +474,10 @@ void QiwoSync::tick() {
     }
 }
 
+bool QiwoSync::cancelManaged(const std::string &id) {
+    return !id.empty() && managedRequest_ == id && busy() && cancel();
+}
+
 bool QiwoSync::cancel() {
     if (status_ == "changing-device-id" || status_ == "updating") return false;
     if (!busy()) return false;

@@ -18,14 +18,14 @@
     {
       "path": "qiwo-sync-core",
       "url": "https://github.com/LeaWron/qiwo-sync-core.git",
-      "commit": "c31b1bf0476de124a380e1ee150a6560c03caa21"
+      "commit": "87c7f89feef22a19982ea861353b0abbf3a2ae66"
     },
     {
       "path": "qiwo-companion",
       "url": "https://github.com/LeaWron/qiwo-companion.git",
-      "commit": "fed723b7ee52c93f55b39753004c9e1e2904374b",
+      "commit": "2189f87d8f2277230e4ff5c1fbc5777d0a68c56d",
       "submodules": true,
-      "release": "companion-v0.1.11"
+      "release": "companion-v0.1.12"
     }
   ]
 }

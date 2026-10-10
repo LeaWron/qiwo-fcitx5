@@ -22,6 +22,7 @@ public:
     std::string changeDeviceId(const std::string &id);
     std::vector<std::string> companionInfo() const;
     bool cancel();
+    bool cancelManaged(const std::string &id);
     bool busy() const;
     std::string beginUpdate();
     bool endUpdate();
