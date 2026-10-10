@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "sync.h"
 #include "rimeengine.h"
+#include "qiwo-rime-sync-native.h"
+#include "notifications_public.h"
+#include <chrono>
 #include <fcitx-utils/standardpaths.h>
 #include <filesystem>
 #include <cerrno>
@@ -46,7 +49,7 @@ void privateFile(const std::filesystem::path &path, const std::string &data) {
 }
 }
 
-QiwoSync::QiwoSync(RimeEngine *engine) : engine_(engine) {
+QiwoSync::QiwoSync(RimeEngine *engine) : engine_(engine), lastInput_(now(CLOCK_MONOTONIC)) {
     autoSyncTimer_ = engine_->instance()->eventLoop().addTimeEvent(
         CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + 5000000, 0,
         [this](EventSourceTime *event, uint64_t) {
@@ -63,7 +66,60 @@ QiwoSync::~QiwoSync() {
         kill(child_, SIGKILL);
         while (waitpid(child_, nullptr, 0) < 0 && errno == EINTR) {}
     }
+    if (exportFuture_.valid()) exportFuture_.wait();
+    if (dictionaryStage()) engine_->api()->join_maintenance_thread();
+    if (!nativeId_.empty()) phase("cancelled");
     if (guardFd_ >= 0) close(guardFd_);
+}
+
+std::pair<int, std::string> QiwoSync::control(std::vector<std::string> arguments) const {
+    arguments.insert(arguments.begin(), QIWO_SYNC_PROGRAM);
+    arguments.insert(arguments.end(), {"--rime-user-dir", userDir_});
+    int pipefd[2];
+    if (pipe2(pipefd, O_CLOEXEC)) return {-1, {}};
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
+    posix_spawn_file_actions_addclose(&actions, pipefd[0]);
+    posix_spawn_file_actions_addclose(&actions, pipefd[1]);
+    posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    std::vector<char*> argv;for (auto &arg : arguments) argv.push_back(arg.data());argv.push_back(nullptr);
+    pid_t pid = -1;int rc = posix_spawn(&pid, QIWO_SYNC_PROGRAM, &actions, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);close(pipefd[1]);
+    if (rc) { close(pipefd[0]);return {-1, {}}; }
+    std::string output;char buffer[4096];ssize_t bytes;
+    while ((bytes = read(pipefd[0], buffer, sizeof(buffer))) > 0 || (bytes < 0 && errno == EINTR)) {
+        if (bytes > 0 && output.size() < 1024 * 1024) output.append(buffer, static_cast<size_t>(bytes));
+    }
+    close(pipefd[0]);int status = 0;while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) output.pop_back();
+    return {WIFEXITED(status) ? WEXITSTATUS(status) : -1, output};
+}
+bool QiwoSync::phase(const std::string &value) {
+    return nativeId_.empty() || control({"native-task", "--id", nativeId_, "--phase", value}).first == 0;
+}
+bool QiwoSync::beginNative(const std::string &stage) {
+    auto result = control({"native-task", "--owner-pid", std::to_string(getpid()), "--phase", stage});
+    if (result.first || result.second.size() != 64) return false;
+    nativeId_ = result.second;networkOK_ = true;applyToken_.clear();return true;
+}
+bool QiwoSync::acknowledge(bool success) {
+    if (applyToken_.empty()) return true;
+    auto result = control({"apply-state", "--complete", applyToken_, "--outcome", success ? "succeeded" : cancelled_ ? "cancelled" : "failed"});
+    applyToken_.clear();return result.first == 0;
+}
+void QiwoSync::inputActivity() { lastInput_ = now(CLOCK_MONOTONIC); }
+bool QiwoSync::quiet() const {
+    return !engine_->api()->is_maintenance_mode() && now(CLOCK_MONOTONIC) - lastInput_ >= 5000000 && !composing();
+}
+bool QiwoSync::dictionaryStage() const { return status_ == "exporting" || status_ == "merging" || status_ == "deploying"; }
+std::string QiwoSync::mergePending() {
+    if (busy() || !acquireGuard()) return "busy";
+    userDir_ = engine_->api()->get_user_data_dir();
+    cancelled_ = false;error_.clear();
+    if (!beginNative("waiting-merge")) { finish("failed", "state-unavailable");return "state-unavailable"; }
+    status_ = "waiting-merge";watch();return "started";
 }
 
 unsigned QiwoSync::autoSyncMinutes() const {
@@ -102,17 +158,17 @@ unsigned QiwoSync::autoSyncMinutes() const {
 void QiwoSync::autoSyncTick() {
     auto time = now(CLOCK_MONOTONIC);
     autoSyncSchedule_.configure(autoSyncMinutes(), time);
-    if (!autoSyncSchedule_.due(time) || busy() || !updateReady() || composing()) return;
+    if (!autoSyncSchedule_.due(time) || busy() || !updateReady()) return;
     auto result = start();
     // Busy/typing is deferred until the next poll; other refusals retry at the
     // configured interval. start() uses the same native lock and sync pipeline.
-    if (result != "busy" && result != "rime-busy" && result != "composing")
+    if (result != "started" && result != "busy" && result != "rime-busy" && result != "composing")
         autoSyncSchedule_.completed(time);
 }
 
 bool QiwoSync::busy() const {
     return status_ == "management" || status_ == "preparing-import" || status_ == "checking" || status_ == "exporting" || status_ == "network"
-        || status_ == "waiting-for-idle" || status_ == "merging" || status_ == "deploying"
+        || status_ == "waiting-for-idle" || status_ == "waiting-export" || status_ == "waiting-merge" || status_ == "waiting-deploy" || status_ == "merging" || status_ == "deploying"
         || status_ == "cancelling" || status_ == "changing-device-id" || status_ == "updating";
 }
 
@@ -151,6 +207,11 @@ bool QiwoSync::composing() const {
             if (engine_->api()->get_status(id, &status)) {
                 result |= status.is_composing;
                 engine_->api()->free_status(&status);
+                RIME_STRUCT(RimeContext, context);
+                if (engine_->api()->get_context(id, &context)) {
+                    result |= context.composition.length > 0 || context.menu.num_candidates > 0;
+                    engine_->api()->free_context(&context);
+                }
             }
         }
         return !result;
@@ -182,8 +243,7 @@ bool QiwoSync::acquireGuard() {
 std::string QiwoSync::start(const std::string &requestId) {
     if (busy()) return "busy";
     auto *api = engine_->api();
-    if (api->is_maintenance_mode()) return "rime-busy";
-    if (composing()) return "composing";
+    if (!requestId.empty() && api->is_maintenance_mode()) return "rime-busy";
     configFile_ = (StandardPaths::global().userDirectory(StandardPathsType::PkgConfig)
                    / "conf/qiwo-webdav.json").string();
     std::error_code fileError;
@@ -209,6 +269,7 @@ std::string QiwoSync::start(const std::string &requestId) {
     syncAttempt_ = true;
     cancelled_ = false;
     error_.clear();
+    if (requestId.empty() && !beginNative("waiting-export")) { finish("failed", "state-unavailable");return "state-unavailable"; }
     status_ = requestId.empty() ? "checking" : "management";
     if (!spawn(true)) { finish("failed", "helper-unavailable"); return "helper-unavailable"; }
     watch();
@@ -224,16 +285,11 @@ std::vector<std::string> QiwoSync::companionInfo() const {
 }
 
 std::string QiwoSync::deploy() {
-    if (busy()) return "busy";
-    if (engine_->api()->is_maintenance_mode()) return "rime-busy";
-    if (composing()) return "composing";
-    if (!acquireGuard()) return "busy";
-    cancelled_ = false;
-    error_.clear();
-    native("deploying");
-    if (status_ == "failed") return error_;
-    watch();
-    return "started";
+    if (busy() || !acquireGuard()) return "busy";
+    userDir_ = engine_->api()->get_user_data_dir();
+    cancelled_ = false;error_.clear();
+    if (!beginNative("waiting-deploy")) { finish("failed", "state-unavailable");return "state-unavailable"; }
+    status_ = "waiting-deploy";watch();return "started";
 }
 
 std::string QiwoSync::changeDeviceId(const std::string &id) {
@@ -344,7 +400,7 @@ bool QiwoSync::spawn(bool check) {
     args.emplace_back("--native-managed");
     if (!managedRequest_.empty()) {
         args.emplace_back("--managed-request"); args.push_back(managedRequest_);
-    } else if (check) args.emplace_back("--prepare-managed");
+    } else if (check) args.emplace_back("--check");
     std::vector<char *> argv;
     for (auto &arg : args) argv.push_back(arg.data());
     argv.push_back(nullptr);
@@ -357,7 +413,14 @@ bool QiwoSync::spawn(bool check) {
     if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
     if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
     if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
-    if (!rc) rc = posix_spawn(&child_, QIWO_SYNC_PROGRAM, &actions, nullptr, argv.data(), environ);
+    std::string taskEnvironment = "QIWO_NATIVE_TASK_ID=" + nativeId_;
+    std::vector<char*> environment;
+    for (char **value = environ; *value; ++value) {
+        if (std::string_view(*value).substr(0, 20) != "QIWO_NATIVE_TASK_ID=") environment.push_back(*value);
+    }
+    if (!nativeId_.empty()) environment.push_back(taskEnvironment.data());
+    environment.push_back(nullptr);
+    if (!rc) rc = posix_spawn(&child_, QIWO_SYNC_PROGRAM, &actions, nullptr, argv.data(), environment.data());
     posix_spawn_file_actions_destroy(&actions);
     if (rc) { child_ = -1; return false; }
     deadline_ = now(CLOCK_MONOTONIC) + NetworkTimeout;
@@ -386,48 +449,45 @@ void QiwoSync::deploymentFinished(const std::string &value) {
 
 void QiwoSync::refreshWhenReady() {
     if (!engine_->needRefreshAppOption_ || engine_->api()->is_maintenance_mode()) return;
-    engine_->api()->deploy_config_file("fcitx5.yaml", "config_version");
+    if (!engine_->api()->deploy_config_file("fcitx5.yaml", "config_version")) nativeFailed_ = true;
     engine_->updateAppOptions();
     engine_->needRefreshAppOption_ = false;
 }
 
 void QiwoSync::native(const std::string &stage) {
-    status_ = stage;
-    nativeDone_ = nativeFailed_ = false;
-    engine_->releaseAllSession(true);
-    bool started;
-    if (stage == "deploying") {
-        engine_->needRefreshAppOption_ = true;
-        started = engine_->api()->start_maintenance(true);
-    } else {
-        started = engine_->api()->sync_user_data();
+    status_ = stage;nativeDone_ = nativeFailed_ = false;
+    phase(stage);
+    engine_->releaseAllSession(false);
+    if (stage == "exporting") {
+        engine_->api()->cleanup_all_sessions();
+        auto *api = engine_->api();
+        exportFuture_ = std::async(std::launch::async, [api] { return qiwo_rime_export_own_snapshots(api) != 0; });
+        return;
     }
-    if (!started) finish("failed", stage + "-not-started");
+    if (stage == "deploying") engine_->needRefreshAppOption_ = true;
+    bool started = stage == "deploying" ? engine_->api()->start_maintenance(true) : engine_->api()->sync_user_data();
+    if (!started) { acknowledge(false);finish("failed", stage + "-not-started"); }
 }
 
 void QiwoSync::reap() {
-    int exitStatus = 0;
-    auto result = waitpid(child_, &exitStatus, WNOHANG);
+    int exitStatus = 0;auto result = waitpid(child_, &exitStatus, WNOHANG);
     if (result == 0 || (result < 0 && errno == EINTR)) return;
     child_ = -1;
-    if (cancelled_) { finish("cancelled"); return; }
-    if (status_ == "cancelling") { finish("failed", error_); return; }
-    if (result < 0 || !WIFEXITED(exitStatus) || WEXITSTATUS(exitStatus) != 0) {
-        finish("failed", status_ == "checking" ? "invalid-settings" : "network-failed");
-        return;
-    }
-    if (status_ == "management") { finish("succeeded"); return; }
-    if (status_ == "preparing-import") {
-        if (composing()) { finish("failed", "composing"); return; }
-        native("merging"); return;
-    }
+    if (cancelled_) { finish("cancelled");return; }
+    if (status_ == "cancelling") { finish("failed", error_);return; }
+    const bool success = result > 0 && WIFEXITED(exitStatus) && WEXITSTATUS(exitStatus) == 0;
+    if (status_ == "management") { finish(success ? "succeeded" : "failed", success ? "" : "management-failed");return; }
     if (status_ == "checking") {
-        // Typing may have started during the asynchronous validation step.
-        if (composing()) { finish("failed", "composing"); return; }
-        native("exporting");
-    } else {
-        status_ = "waiting-for-idle";
+        if (!success) { finish("failed", "invalid-settings");return; }
+        status_ = "waiting-export";phase(status_);return;
     }
+    networkOK_ = success;
+    if (control({"sync-state", "--notify-deploy"}).first == 0) {
+        if (auto *notifications = engine_->notifications()) notifications->call<INotifications::showTip>(
+            "qiwo-pending-deploy", "齐我输入法", "fcitx_rime_deploy", "齐我输入法",
+            "配置或词典已更新，请在齐我助手中查看变更并手动部署。", 5000);
+    }
+    status_ = "waiting-merge";phase(status_);
 }
 
 void QiwoSync::tick() {
@@ -445,12 +505,23 @@ void QiwoSync::tick() {
         reap();
         return;
     }
-    if (status_ == "waiting-for-idle") {
-        if (!composing()) {
-            status_ = "preparing-import";
-            if (!spawn(true)) finish("failed", "helper-unavailable");
+    if (status_ == "waiting-export" || status_ == "waiting-merge" || status_ == "waiting-deploy") {
+        if (!quiet()) return;
+        if (status_ == "waiting-export") { native("exporting");return; }
+        const bool deploy = status_ == "waiting-deploy";
+        if (!deploy) {
+            int pending = control({"sync-state", "--pending", "merge"}).first;
+            if (pending == 10) { finish(networkOK_ ? "succeeded" : "failed", networkOK_ ? "" : "network-failed");return; }
+            if (pending != 0) { finish("failed", "state-unavailable");return; }
         }
-        return;
+        auto token = control({"apply-state", "--kind", deploy ? "deploy" : "merge"});
+        if (token.first || token.second.size() != 64) { finish("failed", "state-unavailable");return; }
+        applyToken_ = token.second;
+        native(deploy ? "deploying" : "merging");return;
+    }
+    if (status_ == "exporting" && exportFuture_.valid()) {
+        if (exportFuture_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        nativeFailed_ = !exportFuture_.get();nativeDone_ = true;
     }
     if (!nativeDone_ || engine_->api()->is_maintenance_mode()) return;
     refreshWhenReady();
@@ -462,15 +533,15 @@ void QiwoSync::tick() {
         finish("succeeded");
         return;
     }
-    if (cancelled_) { finish("cancelled"); return; }
-    if (nativeFailed_) { finish("failed", status_ + "-failed"); return; }
+    const bool nativeOK = !nativeFailed_;
+    const bool recorded = acknowledge(nativeOK);
+    if (cancelled_) { finish("cancelled");return; }
+    if (!nativeOK || !recorded) { finish("failed", status_ + "-failed");return; }
     if (status_ == "exporting") {
         status_ = "network";
-        if (!spawn(false)) finish("failed", "helper-unavailable");
-    } else if (status_ == "merging") {
-        native("deploying");
-    } else if (status_ == "deploying") {
-        finish("succeeded");
+        if (!phase(status_) || !spawn(false)) finish("failed", "helper-unavailable");
+    } else if (status_ == "merging" || status_ == "deploying") {
+        finish(networkOK_ ? "succeeded" : "failed", networkOK_ ? "" : "network-failed");
     }
 }
 
@@ -483,7 +554,7 @@ bool QiwoSync::cancel() {
     if (!busy()) return false;
     cancelled_ = true;
     if (child_ > 0) { status_ = "cancelling"; kill(child_, SIGKILL); }
-    else if (status_ == "waiting-for-idle") finish("cancelled");
+    else if (status_ == "waiting-for-idle" || status_ == "waiting-export" || status_ == "waiting-merge" || status_ == "waiting-deploy") { acknowledge(false);finish("cancelled"); }
     // Native Rime maintenance cannot safely be interrupted; tick waits for it.
     return true;
 }
@@ -492,6 +563,10 @@ void QiwoSync::finish(const std::string &status, const std::string &error) {
     if (syncAttempt_) {
         autoSyncSchedule_.completed(now(CLOCK_MONOTONIC));
         syncAttempt_ = false;
+    }
+    if (!nativeId_.empty()) {
+        phase(status == "succeeded" ? "succeeded" : status == "cancelled" ? "cancelled" : "failed");
+        nativeId_.clear();
     }
     status_ = status;
     error_ = error;

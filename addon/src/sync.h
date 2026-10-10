@@ -5,12 +5,14 @@
 #include <string>
 #include <vector>
 #include <sys/types.h>
+#include <future>
 #include "auto_sync.h"
 
 namespace fcitx::rime {
 class RimeEngine;
 
-// All Rime API calls and state transitions stay on the Fcitx event thread.
+// State transitions and input-session reservation stay on the Fcitx event thread.
+// Closed-database export runs on a worker; its actual completion is polled here.
 // Only the network leg runs in a child process, polled without blocking.
 class QiwoSync {
 public:
@@ -19,6 +21,10 @@ public:
     std::string start(const std::string &requestId = "");
     bool managed() const;
     std::string deploy();
+    std::string mergePending();
+    void inputActivity();
+    bool quiet() const;
+    bool dictionaryStage() const;
     std::string changeDeviceId(const std::string &id);
     std::vector<std::string> companionInfo() const;
     bool cancel();
@@ -32,6 +38,14 @@ public:
     void deploymentFinished(const std::string &value);
 private:
     bool composing() const;
+    std::pair<int, std::string> control(std::vector<std::string> arguments) const;
+    bool phase(const std::string &value);
+    bool beginNative(const std::string &stage);
+    bool acknowledge(bool success);
+    uint64_t lastInput_ = 0;
+    std::string nativeId_, applyToken_;
+    bool networkOK_ = true;
+    std::future<bool> exportFuture_;
     bool acquireGuard();
     int guardFd_ = -1;
     std::string managedRequest_;

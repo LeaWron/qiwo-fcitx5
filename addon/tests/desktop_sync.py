@@ -79,9 +79,10 @@ def exercise(env, xdo, snapshot, english):
     def status():
         value = call("GetWebDavSyncStatus")
         if not states or states[-1] != value: states.append(value)
+        if value == "failed": print("Native failure:", call("GetWebDavSyncError"), flush=True)
         return value
     def until(wanted, timeout=90):
-        wait_until(lambda: status() in wanted, f"Sync did not reach {wanted}; states={states}", timeout)
+        wait_until(lambda: status() in wanted, f"Sync did not reach {wanted}; states={states}; error={call('GetWebDavSyncError')}", timeout)
     def sync_success():
         assert call("StartWebDavSync") == "started"
         until({"succeeded", "failed"})
@@ -113,8 +114,8 @@ def exercise(env, xdo, snapshot, english):
     assert time.monotonic() - before < 1.5, "input loop blocked on WebDAV"
     type_text("nihao")
     Dav.gate.set()
-    until({"waiting-for-idle", "failed"})
-    assert status() == "waiting-for-idle", call("GetWebDavSyncError")
+    until({"waiting-merge", "failed"})
+    assert status() == "waiting-merge", call("GetWebDavSyncError")
     key("space")
     until({"succeeded", "failed"})
     assert status() == "succeeded", call("GetWebDavSyncError")
@@ -127,10 +128,22 @@ def exercise(env, xdo, snapshot, english):
     assert "你好" in Dav.files[f"sync/{device}/rime_frost.userdb.txt"].decode()
     assert "齐我同步回归" in (user / "sync" / device / "rime_frost.userdb.txt").read_text(), "remote dictionary was not merged"
     schema = yaml.safe_load((user / "build/rime_frost.schema.yaml").read_text())
-    assert schema["menu"]["page_size"] == 6, "downloaded configuration was not deployed"
+    assert schema["menu"]["page_size"] != 6, "sync must not compile downloaded configuration"
+    helper = str(OUTPUT / "install/libexec/qiwo-rime-sync")
+    candidates = list(OUTPUT.rglob("qiwo-rime-sync"))
+    helper = str(next(p for p in candidates if p.is_file() and "/target/" not in str(p)))
+    pending = json.loads(subprocess.check_output([helper, "sync-state", "--rime-user-dir", str(user)], env=busenv))
+    assert not pending["pendingMerge"], "dictionary completion did not acknowledge its generation"
+    assert any(f["path"] == "rime_frost.custom.yaml" for f in pending["pendingDeploy"])
+    assert call("QiwoDeploy") == "started"
+    until({"succeeded", "failed"})
+    assert status() == "succeeded", call("GetWebDavSyncError")
+    schema = yaml.safe_load((user / "build/rime_frost.schema.yaml").read_text())
+    assert schema["menu"]["page_size"] == 6
+    assert not json.loads(subprocess.check_output([helper, "sync-state", "--rime-user-dir", str(user)], env=busenv))["pendingDeploy"]
     assert not any(Path(name).name in ("user.yaml", "installation.yaml", "qiwo-corrector-debug.txt") for name in sent["files"])
     assert not any(".userdb/" in name or name.startswith("build/") for name in sent["files"])
-    print("PASS: export → real WebDAV → merge → deploy, remote word import, local device-state exclusion, responsive input and busy guard")
+    print("PASS: export → real WebDAV → merge without full deployment → explicit manual deploy, remote word import, local device-state exclusion, responsive input and busy guard")
 
     # Authentication failure is terminal, doesn't redeploy, and permits retry.
     before_schema = (user / "build/rime_frost.schema.yaml").stat().st_mtime_ns

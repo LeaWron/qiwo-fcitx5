@@ -78,9 +78,11 @@ def build():
                            cwd=OUTPUT / "upstream", check=True)
             subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", str(ADDON / "cleanup-control.patch")],
                            cwd=OUTPUT / "upstream", check=True)
+            subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", str(ADDON / "safe-sync.patch")],
+                           cwd=OUTPUT / "upstream", check=True)
         digest = hashlib.sha256()
         for file in sorted(sync_core.rglob("*")):
-            if file.is_file() and "target" not in file.parts and ".git" not in file.parts and (file.suffix == ".rs" or file.name in ("Cargo.toml", "Cargo.lock")):
+            if file.is_file() and "target" not in file.parts and ".git" not in file.parts and (file.suffix in (".rs", ".h") or file.name in ("Cargo.toml", "Cargo.lock")):
                 digest.update(str(file.relative_to(sync_core)).encode())
                 digest.update(file.read_bytes())
         sync_info = {"source_sha256": digest.hexdigest(), "base_commit": subprocess.check_output(
@@ -91,6 +93,7 @@ def build():
                f"-DQIWO_FORMAT_LIBRARY={OUTPUT}/cargo/release/libqiwo_input_format.a"]
     if WITH_SYNC:
         options.append("-DQIWO_SYNC_PROGRAM=" + ("/usr/lib/qiwo-fcitx5/qiwo-rime-sync" if SYSTEM_INSTALL else str(helper)))
+        shutil.copy2(sync_core / "native/rime_sync.h", ADDON / "src/qiwo-rime-sync-native.h")
     if WITH_COMPANION:
         options.append("-DQIWO_COMPANION_PROGRAM=" +
                        ("/usr/bin/qiwo-fcitx5-assistant" if SYSTEM_INSTALL else str(ADDON / "companion-launch.py")))

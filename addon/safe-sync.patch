@@ -1,0 +1,140 @@
+--- a/src/rimeengine.h
++++ b/src/rimeengine.h
+@@ -165,6 +165,9 @@
+     std::string managedSyncTask(const std::string &id);
+     std::string managedSyncCapability() const;
+     bool cancelManagedTask(const std::string &id);
++    std::string mergePendingSync();
++    void noteInputActivity();
++    bool syncDictionaryBusy() const;
+     std::string beginQiwoUpdate();
+     bool endQiwoUpdate();
+     bool qiwoUpdateReady() const;
+--- a/src/rimeengine.cpp
++++ b/src/rimeengine.cpp
+@@ -1,3 +1,4 @@
++#include "qiwo-rime-sync-native.h"
+ /*
+  * SPDX-FileCopyrightText: 2017~2017 CSSlayer <wengxt@gmail.com>
+  *
+@@ -254,6 +255,7 @@
+ 
+ RimeEngine::~RimeEngine() {
+     qiwoSync_.reset();
++    qiwoSync_.reset();
+     factory_.unregister();
+     try {
+         api_->finalize();
+@@ -312,7 +314,7 @@
+     }
+     api_->initialize(&fcitx_rime_traits);
+     api_->set_notification_handler(&rimeNotificationHandler, this);
+-    api_->start_maintenance(fullcheck);
++    (!qiwo_rime_has_pending_deployment(api_, api_->get_user_data_dir()) || fullcheck) && api_->start_maintenance(fullcheck);
+ 
+     if (!api_->is_maintenance_mode()) {
+         updateAppOptions();
+@@ -465,6 +467,7 @@
+ }
+ 
+ void RimeEngine::keyEvent(const InputMethodEntry &entry, KeyEvent &event) {
++    noteInputActivity();
+     FCITX_UNUSED(entry);
+     RIME_DEBUG() << "Rime receive key: " << event.rawKey() << " "
+                  << event.isRelease();
+@@ -552,7 +555,11 @@
+     const int timeout = 3000;
+     bool blockMessage = false;
+     if (messageType == "deploy") {
+-        if (qiwoSync_) qiwoSync_->deploymentFinished(messageValue);
++        if (qiwoSync_) {
++            const bool dictionary = qiwoSync_->status() == "exporting" || qiwoSync_->status() == "merging";
++            qiwoSync_->deploymentFinished(messageValue);
++            if (dictionary) return;
++        }
+         tipId = "fcitx-rime-deploy";
+         icon = "fcitx_rime_deploy";
+         if (messageValue == "start") {
+@@ -655,6 +662,7 @@
+ }
+ 
+ void RimeEngine::deploy() {
++    if (qiwoSync_) { qiwoSync_->deploy(); return; }
+     if (webDavSyncBusy()) return;
+     RIME_DEBUG() << "Rime Deploy";
+     releaseAllSession(true);
+@@ -666,6 +674,9 @@
+ std::string RimeEngine::managedSyncTask(const std::string &id) { return qiwoSync_->start(id); }
+ std::string RimeEngine::managedSyncCapability() const { return "qiwo-managed-v3-fcitx5-1"; }
+ bool RimeEngine::cancelManagedTask(const std::string &id) { return qiwoSync_->cancelManaged(id); }
++std::string RimeEngine::mergePendingSync() { return qiwoSync_->mergePending(); }
++void RimeEngine::noteInputActivity() { if (qiwoSync_) qiwoSync_->inputActivity(); }
++bool RimeEngine::syncDictionaryBusy() const { return qiwoSync_ && qiwoSync_->dictionaryStage(); }
+ std::string RimeEngine::beginQiwoUpdate() { return qiwoSync_->beginUpdate(); }
+ bool RimeEngine::endQiwoUpdate() { return qiwoSync_->endUpdate(); }
+ bool RimeEngine::qiwoUpdateReady() const { return qiwoSync_->updateReady(); }
+--- a/src/rimeservice.h
++++ b/src/rimeservice.h
+@@ -23,6 +23,8 @@
+     std::string managedSyncCapability();
+     bool cancelManagedTask(const std::string &id);
+     std::string cleanupCapability();
++    std::string syncApplyCapability();
++    std::string mergePendingSync();
+     std::string beginQiwoUpdate();
+     bool endQiwoUpdate();
+     bool qiwoUpdateReady();
+@@ -45,6 +47,8 @@
+     FCITX_OBJECT_VTABLE_METHOD(managedSyncCapability, "ManagedSyncCapability", "", "s");
+     FCITX_OBJECT_VTABLE_METHOD(cancelManagedTask, "CancelManagedSyncTask", "s", "b");
+     FCITX_OBJECT_VTABLE_METHOD(cleanupCapability, "CleanupTaskCapability", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(syncApplyCapability, "SyncApplyCapability", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(mergePendingSync, "MergePendingSync", "", "s");
+     FCITX_OBJECT_VTABLE_METHOD(beginQiwoUpdate, "BeginQiwoUpdate", "", "s");
+     FCITX_OBJECT_VTABLE_METHOD(endQiwoUpdate, "EndQiwoUpdate", "", "b");
+     FCITX_OBJECT_VTABLE_METHOD(qiwoUpdateReady, "QiwoUpdateReady", "", "b");
+--- a/src/rimeservice.cpp
++++ b/src/rimeservice.cpp
+@@ -24,6 +24,8 @@
+ std::string RimeService::managedSyncCapability() { return engine_->managedSyncCapability(); }
+ bool RimeService::cancelManagedTask(const std::string &id) { return engine_->cancelManagedTask(id); }
+ std::string RimeService::cleanupCapability() { return "qiwo-cleanup-v2"; }
++std::string RimeService::syncApplyCapability() { return "qiwo-sync-apply-v1"; }
++std::string RimeService::mergePendingSync() { return engine_->mergePendingSync(); }
+ std::string RimeService::beginQiwoUpdate() { return engine_->beginQiwoUpdate(); }
+ bool RimeService::endQiwoUpdate() { return engine_->endQiwoUpdate(); }
+ bool RimeService::qiwoUpdateReady() { return engine_->qiwoUpdateReady(); }
+--- a/src/rimestate.cpp
++++ b/src/rimestate.cpp
+@@ -57,6 +57,7 @@
+ RimeState::~RimeState() {}
+ 
+ RimeSessionId RimeState::session(bool requestNewSession) {
++    if (engine_->syncDictionaryBusy()) return 0;
+     if (!session_ && requestNewSession) {
+         auto [sessionHolder, isNewSession] =
+             engine_->sessionPool().requestSession(&ic_);
+@@ -184,6 +185,7 @@
+ }
+ 
+ void RimeState::keyEvent(KeyEvent &event) {
++    engine_->noteInputActivity();
+     changedOptions_.clear();
+     auto *ic = event.inputContext();
+     if (ic->inputPanel().clientPreedit().empty()) spacingContext_.capture(*ic);
+@@ -275,6 +277,7 @@
+ 
+ void RimeState::selectCandidate(InputContext *inputContext, int idx,
+                                 bool global) {
++    engine_->noteInputActivity();
+     auto *api = engine_->api();
+     if (api->is_maintenance_mode()) {
+         return;
+@@ -298,6 +301,7 @@
+ 
+ #ifndef FCITX_RIME_NO_DELETE_CANDIDATE
+ void RimeState::deleteCandidate(int idx, bool global) {
++    engine_->noteInputActivity();
+     auto *api = engine_->api();
+     if (api->is_maintenance_mode()) {
+         return;
