@@ -15,7 +15,7 @@ def quote_exec(path):
 
 def entry_content():
     launcher = PROTOTYPE / "scripts/trial.py"
-    icon = WORKSPACE / "qiwo-lin/icons/qiwo.png"
+    icon = WORKSPACE / "qiwo-ibus/icons/qiwo.png"
     return (
         "[Desktop Entry]\nType=Application\nVersion=1.0\n"
         "Name=齐我 fcitx5 试用\nComment=独立输入测试窗口，关闭即结束，不切换系统输入法\n"

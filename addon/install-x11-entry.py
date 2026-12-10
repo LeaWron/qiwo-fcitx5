@@ -20,7 +20,7 @@ def content():
         "[Desktop Entry]\nType=Application\nVersion=1.0\n"
         "Name=齐我输入法 · X11 试用\nComment=包含自动空格、齐我助手和同步；独立试用，不切换系统输入法\n"
         f"Exec=/usr/bin/python3 {quote_exec(ADDON / 'trial.py')} --with-companion\n"
-        f"Icon={WORKSPACE / 'qiwo-lin/icons/qiwo.png'}\n"
+        f"Icon={WORKSPACE / 'qiwo-ibus/icons/qiwo.png'}\n"
         "Terminal=false\nStartupNotify=false\nCategories=Utility;\n"
     )
 
