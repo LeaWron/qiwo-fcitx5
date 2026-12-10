@@ -115,7 +115,7 @@ Maintainer: Qiwo local build <noreply@localhost>
 Section: utils
 Priority: optional
 Installed-Size: {size}
-Depends: fcitx5 (= 5.1.19-1), fcitx5-config-qt, fcitx5-frontend-gtk2, fcitx5-frontend-gtk4, fcitx5-frontend-qt5, im-config, python3, python3-yaml, librime1 (>= 1.16.1), libfcitx5-qt6-1 (= 5.1.13-1), libqt6widgets6, qt6-base-private-abi (= 6.10.2), libgtk-3-0t64, libwebkit2gtk-4.1-0, libayatana-appindicator3-1, libxkbcommon0, libxcb1
+Depends: fcitx5 (= 5.1.19-1), fcitx5-config-qt, fcitx5-frontend-gtk2, fcitx5-frontend-gtk4, fcitx5-frontend-qt5, im-config, python3, python3-yaml, librime1 (>= 1.16.1), librime-plugin-octagram, libfcitx5-qt6-1 (= 5.1.13-1), libqt6widgets6, qt6-base-private-abi (= 6.10.2), libgtk-3-0t64, libwebkit2gtk-4.1-0, libayatana-appindicator3-1, libxkbcommon0, libxcb1
 Provides: fcitx5-rime (= 5.1.14), fcitx5-frontend-gtk3 (= 5.1.6-1), fcitx5-frontend-qt6 (= 5.1.13-1)
 Conflicts: fcitx5-rime, fcitx5-frontend-gtk3, fcitx5-frontend-qt6
 Replaces: fcitx5-rime, fcitx5-frontend-gtk3, fcitx5-frontend-qt6

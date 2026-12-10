@@ -31,8 +31,13 @@ def main():
     archive(upstream,
             lock["fcitx5_rime"]["commit"], ARTIFACTS / "upstream")
     shared = ARTIFACTS / "install/share/qiwo-fcitx5/rime-data"
-    archive(WORKSPACE / "qiwo-rime-data", lock["rime_data_commit"], shared)
-    shutil.copyfile(shared / "qiwo_platform.desktop.yaml", shared / "qiwo_platform.yaml")
+    # Export the pinned revision separately so build-only tools never enter the package.
+    source = ARTIFACTS / "rime-data-source"
+    if source.exists():
+        shutil.rmtree(source)
+    archive(WORKSPACE / "qiwo-rime-data", lock["rime_data_commit"], source)
+    subprocess.run([os.sys.executable, str(source / "tools/stage_distribution.py"),
+                    str(source), str(shared)], check=True)
     shutil.copyfile(ARTIFACTS / "upstream/data/fcitx5.yaml", shared / "fcitx5.yaml")
     for dirname in ("config/fcitx5/conf", "data/fcitx5/rime", "cache", "runtime"):
         (ARTIFACTS / dirname).mkdir(parents=True, exist_ok=True)
