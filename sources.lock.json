@@ -8,7 +8,7 @@
     {
       "path": "qiwo-rime-data",
       "url": "https://github.com/LeaWron/qiwo-rime-data.git",
-      "commit": "fe3cefc5e77324122af7512e5ee2766bc36d4c4b"
+      "commit": "4b94f465a937490f9686f1d80877c0839bf85152"
     },
     {
       "path": "qiwo-input-format-core",
@@ -23,9 +23,9 @@
     {
       "path": "qiwo-companion",
       "url": "https://github.com/LeaWron/qiwo-companion.git",
-      "commit": "b1db331649325db43ada30f4927ea8f72969a13b",
+      "commit": "15a1b2d353620a3d3e82f367d58391d719ebb99a",
       "submodules": true,
-      "release": "companion-v0.1.19"
+      "release": "companion-v0.1.21"
     }
   ]
 }
