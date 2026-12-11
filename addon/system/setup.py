@@ -176,13 +176,25 @@ class Setup:
              ''.join(f'    export {key}={value}\n' for key, value in ENV.items()) + 'fi\n').encode())
         # Replace only known trial shortcuts. The system menu entry is supplied by the package.
         oldmenu = self.data / 'applications/qiwo-fcitx5-trial.desktop'
-        if oldmenu.is_file() and 'addon/trial.py' in oldmenu.read_text() and '--with-companion' in oldmenu.read_text():
+        def trial_shortcut(path):
+            try:
+                entry = path.read_text()
+            except FileNotFoundError:
+                return False
+            return 'addon/trial.py' in entry and '--with-companion' in entry
+
+        if trial_shortcut(oldmenu):
             self.replace(record, oldmenu, b'[Desktop Entry]\nType=Application\nName=Qiwo old trial\nHidden=true\n')
         desktop = subprocess.run(['xdg-user-dir', 'DESKTOP'], text=True, capture_output=True)
         if desktop.returncode == 0 and desktop.stdout.strip():
             old = Path(desktop.stdout.strip()) / 'qiwo-fcitx5-trial.desktop'
-            if old.is_file() and 'addon/trial.py' in old.read_text() and '--with-companion' in old.read_text():
-                self.replace(record, old, Path('/usr/share/applications/qiwo-fcitx5-assistant.desktop').read_bytes(), 0o755)
+            if trial_shortcut(old):
+                try:
+                    entry = Path('/usr/share/applications/qiwo-fcitx5-assistant.desktop').read_bytes()
+                except FileNotFoundError:
+                    pass
+                else:
+                    self.replace(record, old, entry, 0o755)
         record['status'] = 'enabled'
         self.save(record)
         print('已配置系统 Fcitx5、齐我方案和 X11 登录环境。')

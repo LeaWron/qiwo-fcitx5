@@ -335,7 +335,7 @@ class Updater:
                 self.system.stop(engine)
                 self.record['restartRequired'] = True
                 self.write('backing-up', '正在备份词库与配置…')
-                backup = self.state / ('backup-' + uuid.uuid4().hex)
+                backup = Path(directory) / 'backup'
                 backup.mkdir(mode=0o700)
                 shutil.copytree(engine['user'], backup / 'rime', symlinks=True)
                 before = fingerprints(engine['user'])
@@ -351,7 +351,15 @@ class Updater:
                     config_mode = config.stat().st_mode & 0o777
                     shutil.copy2(config, backup / 'qiwo-webdav.json')
                     (backup / 'qiwo-webdav.json').chmod(0o600)
+                backup = backup.rename(self.state / ('backup-' + uuid.uuid4().hex))
                 self.record['backup'] = str(backup)
+                history = []
+                for path in self.state.glob('backup-*'):
+                    if (path != backup and re.fullmatch(r'backup-[0-9a-f]{32}', path.name)
+                            and not path.is_symlink() and path.is_dir()):
+                        history.append((path.stat().st_mtime_ns, path))
+                for _, expired in sorted(history, reverse=True)[2:]:
+                    shutil.rmtree(expired)
                 self.write('installing', '正在安装更新，请完成系统授权…')
                 self.system.install(package, log)
                 if self.system.installed() != target:
@@ -359,6 +367,8 @@ class Updater:
                 if fingerprints(engine['user']) != before or (config_bytes is not None and
                     (config.read_bytes() != config_bytes or config.stat().st_mode & 0o777 != config_mode)):
                     raise UpdateError('安装期间用户数据发生变化，词库备份已保留')
+        except FileNotFoundError as failure:
+            error = '更新所需的文件或程序不存在：' + str(failure.filename or failure)
         except (UpdateError, OSError, ValueError, urllib.error.URLError, subprocess.SubprocessError) as failure:
             error = str(failure) if isinstance(failure, UpdateError) else '网络或系统操作失败，请重新检查更新'
         finally:

@@ -13,19 +13,11 @@
 --- a/src/rimeengine.cpp
 +++ b/src/rimeengine.cpp
 @@ -1,3 +1,4 @@
-+#include "qiwo-rime-sync-native.h"
++#include "qiwo-generated/qiwo-rime-sync-native.h"
  /*
   * SPDX-FileCopyrightText: 2017~2017 CSSlayer <wengxt@gmail.com>
   *
-@@ -254,6 +255,7 @@
- 
- RimeEngine::~RimeEngine() {
-     qiwoSync_.reset();
-+    qiwoSync_.reset();
-     factory_.unregister();
-     try {
-         api_->finalize();
-@@ -312,7 +314,7 @@
+@@ -312,7 +313,7 @@
      }
      api_->initialize(&fcitx_rime_traits);
      api_->set_notification_handler(&rimeNotificationHandler, this);
@@ -34,7 +26,7 @@
  
      if (!api_->is_maintenance_mode()) {
          updateAppOptions();
-@@ -465,6 +467,7 @@
+@@ -465,6 +466,7 @@
  }
  
  void RimeEngine::keyEvent(const InputMethodEntry &entry, KeyEvent &event) {
@@ -42,7 +34,7 @@
      FCITX_UNUSED(entry);
      RIME_DEBUG() << "Rime receive key: " << event.rawKey() << " "
                   << event.isRelease();
-@@ -552,7 +555,11 @@
+@@ -552,7 +554,11 @@
      const int timeout = 3000;
      bool blockMessage = false;
      if (messageType == "deploy") {
@@ -55,15 +47,19 @@
          tipId = "fcitx-rime-deploy";
          icon = "fcitx_rime_deploy";
          if (messageValue == "start") {
-@@ -655,6 +662,7 @@
+@@ -655,10 +661,5 @@
  }
  
  void RimeEngine::deploy() {
-+    if (qiwoSync_) { qiwoSync_->deploy(); return; }
-     if (webDavSyncBusy()) return;
-     RIME_DEBUG() << "Rime Deploy";
-     releaseAllSession(true);
-@@ -666,6 +674,9 @@
+-    if (webDavSyncBusy()) return;
+-    RIME_DEBUG() << "Rime Deploy";
+-    releaseAllSession(true);
+-    api_->finalize();
+-    allowNotification();
+-    rimeStart(true);
++    if (qiwoSync_) qiwoSync_->deploy();
+ }
+@@ -666,6 +667,9 @@
  std::string RimeEngine::managedSyncTask(const std::string &id) { return qiwoSync_->start(id); }
  std::string RimeEngine::managedSyncCapability() const { return "qiwo-managed-v3-fcitx5-1"; }
  bool RimeEngine::cancelManagedTask(const std::string &id) { return qiwoSync_->cancelManaged(id); }

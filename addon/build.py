@@ -43,7 +43,8 @@ def build():
     if not (OUTPUT / "sysroot").exists():
         (OUTPUT / "sysroot").symlink_to(sdk, target_is_directory=True)
     core = OUTPUT / "format-core"
-    revision = "8867b3d1c096e56862ca805f436d611c9c95005b"
+    pins = json.loads((ADDON.parent / "sources.lock.json").read_text())["repositories"]
+    revision = next(item["commit"] for item in pins if item["path"] == "qiwo-input-format-core")
     archive(WORKSPACE / "qiwo-input-format-core", revision, core)
     env = dict(os.environ, RUSTUP_TOOLCHAIN="stable", CARGO_TARGET_DIR=str(OUTPUT / "cargo"),
                PATH=f"{sdk}/usr/bin:" + os.environ["PATH"],
@@ -87,13 +88,16 @@ def build():
                 digest.update(file.read_bytes())
         sync_info = {"source_sha256": digest.hexdigest(), "base_commit": subprocess.check_output(
             ["git", "-C", str(sync_core), "rev-parse", "HEAD"], text=True).strip()}
-    options = [f"-DCMAKE_PREFIX_PATH={sdk}/usr", "-DCMAKE_BUILD_TYPE=Debug",
+    build_type = "Release" if SYSTEM_INSTALL or os.environ.get("QIWO_RELEASE_BUILD") == "1" else "Debug"
+    options = [f"-DCMAKE_PREFIX_PATH={sdk}/usr", f"-DCMAKE_BUILD_TYPE={build_type}",
                f"-DQIWO_ADDON_SOURCE={ADDON}/src",
                f"-DQIWO_FORMAT_INCLUDE={core}/qiwo-input-format/include",
                f"-DQIWO_FORMAT_LIBRARY={OUTPUT}/cargo/release/libqiwo_input_format.a"]
     if WITH_SYNC:
         options.append("-DQIWO_SYNC_PROGRAM=" + ("/usr/lib/qiwo-fcitx5/qiwo-rime-sync" if SYSTEM_INSTALL else str(helper)))
-        shutil.copy2(sync_core / "native/rime_sync.h", ADDON / "src/qiwo-rime-sync-native.h")
+        native_include = OUTPUT / "upstream/src/qiwo-generated"
+        native_include.mkdir(exist_ok=True)
+        shutil.copy2(sync_core / "native/rime_sync.h", native_include / "qiwo-rime-sync-native.h")
     if WITH_COMPANION:
         options.append("-DQIWO_COMPANION_PROGRAM=" +
                        ("/usr/bin/qiwo-fcitx5-assistant" if SYSTEM_INSTALL else str(ADDON / "companion-launch.py")))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "sync.h"
 #include "rimeengine.h"
-#include "qiwo-rime-sync-native.h"
+#include <qiwo-generated/qiwo-rime-sync-native.h>
 #include "notifications_public.h"
 #include <chrono>
 #include <fcitx-utils/standardpaths.h>
@@ -10,6 +10,8 @@
 #include <csignal>
 #include <fcntl.h>
 #include <spawn.h>
+#include <poll.h>
+#include <algorithm>
 #include <sys/wait.h>
 #include <sys/file.h>
 #include <sys/stat.h>
@@ -23,6 +25,25 @@ namespace fcitx::rime {
 namespace {
 constexpr uint64_t PollInterval = 50000; // 50 ms
 constexpr uint64_t NetworkTimeout = 180000000; // 3 minutes total
+
+constexpr uint64_t ControlTimeout = 2000000;
+constexpr uint64_t TermGrace = 250000;
+
+std::string safeCString(const char *s) {
+    return s ? s : "";
+}
+
+void terminateChild(pid_t pid) {
+    kill(pid, SIGTERM);
+    const auto deadline = now(CLOCK_MONOTONIC) + TermGrace;
+    while (now(CLOCK_MONOTONIC) < deadline) {
+        auto result = waitpid(pid, nullptr, WNOHANG);
+        if (result == pid || (result < 0 && errno != EINTR)) return;
+        poll(nullptr, 0, 10);
+    }
+    kill(pid, SIGKILL);
+    while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {}
+}
 
 bool validDeviceId(const std::string &id) {
     if (id.empty() || id.size() > 128 || id == "." || id == ".."
@@ -62,12 +83,12 @@ QiwoSync::QiwoSync(RimeEngine *engine) : engine_(engine), lastInput_(now(CLOCK_M
 QiwoSync::~QiwoSync() {
     autoSyncTimer_.reset();
     timer_.reset();
-    if (child_ > 0) {
-        kill(child_, SIGKILL);
-        while (waitpid(child_, nullptr, 0) < 0 && errno == EINTR) {}
-    }
+    readinessTimer_.reset();
+    if (child_ > 0) terminateChild(child_);
     if (exportFuture_.valid()) exportFuture_.wait();
     if (dictionaryStage()) engine_->api()->join_maintenance_thread();
+    cancelled_ = true;
+    if (!applyToken_.empty()) acknowledge(false);
     if (!nativeId_.empty()) phase("cancelled");
     if (guardFd_ >= 0) close(guardFd_);
 }
@@ -78,7 +99,11 @@ std::pair<int, std::string> QiwoSync::control(std::vector<std::string> arguments
     int pipefd[2];
     if (pipe2(pipefd, O_CLOEXEC)) return {-1, {}};
     posix_spawn_file_actions_t actions;
-    posix_spawn_file_actions_init(&actions);
+    if (fcntl(pipefd[0], F_SETFL, O_NONBLOCK) < 0 || posix_spawn_file_actions_init(&actions)) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return {-1, {}};
+    }
     posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
     posix_spawn_file_actions_addclose(&actions, pipefd[0]);
     posix_spawn_file_actions_addclose(&actions, pipefd[1]);
@@ -88,11 +113,35 @@ std::pair<int, std::string> QiwoSync::control(std::vector<std::string> arguments
     pid_t pid = -1;int rc = posix_spawn(&pid, QIWO_SYNC_PROGRAM, &actions, nullptr, argv.data(), environ);
     posix_spawn_file_actions_destroy(&actions);close(pipefd[1]);
     if (rc) { close(pipefd[0]);return {-1, {}}; }
-    std::string output;char buffer[4096];ssize_t bytes;
-    while ((bytes = read(pipefd[0], buffer, sizeof(buffer))) > 0 || (bytes < 0 && errno == EINTR)) {
-        if (bytes > 0 && output.size() < 1024 * 1024) output.append(buffer, static_cast<size_t>(bytes));
+    std::string output;
+    char buffer[4096];
+    int status = 0;
+    bool completed = false;
+    pollfd reader{pipefd[0], POLLIN, 0};
+    const auto deadline = now(CLOCK_MONOTONIC) + ControlTimeout;
+    while (now(CLOCK_MONOTONIC) < deadline) {
+        if (reader.fd >= 0) {
+            auto bytes = read(reader.fd, buffer, sizeof(buffer));
+            if (bytes > 0) {
+                constexpr size_t limit = 1024 * 1024;
+                output.append(buffer, std::min(limit - output.size(), static_cast<size_t>(bytes)));
+                continue;
+            }
+            if (bytes == 0) reader.fd = -1;
+            else if (errno != EAGAIN && errno != EINTR) break;
+        }
+        if (reader.fd < 0) {
+            auto result = waitpid(pid, &status, WNOHANG);
+            if (result == pid) { completed = true; break; }
+            if (result < 0 && errno != EINTR) { close(pipefd[0]); return {-1, {}}; }
+        }
+        if (poll(&reader, 1, 10) < 0 && errno != EINTR) break;
     }
-    close(pipefd[0]);int status = 0;while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    close(pipefd[0]);
+    if (!completed) {
+        terminateChild(pid);
+        return {-1, {}};
+    }
     while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) output.pop_back();
     return {WIFEXITED(status) ? WEXITSTATUS(status) : -1, output};
 }
@@ -116,13 +165,14 @@ bool QiwoSync::quiet() const {
 bool QiwoSync::dictionaryStage() const { return status_ == "exporting" || status_ == "merging" || status_ == "deploying"; }
 std::string QiwoSync::mergePending() {
     if (busy() || !acquireGuard()) return "busy";
-    userDir_ = engine_->api()->get_user_data_dir();
+    userDir_ = safeCString(engine_->api()->get_user_data_dir());
+    if (userDir_.empty()) { finish("failed", "state-unavailable"); return "state-unavailable"; }
     cancelled_ = false;error_.clear();
     if (!beginNative("waiting-merge")) { finish("failed", "state-unavailable");return "state-unavailable"; }
     status_ = "waiting-merge";watch();return "started";
 }
 
-unsigned QiwoSync::autoSyncMinutes() const {
+unsigned QiwoSync::autoSyncMinutes() {
     auto path = StandardPaths::global().userDirectory(StandardPathsType::PkgConfig)
                 / "conf/qiwo-webdav.json";
     int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
@@ -131,6 +181,11 @@ unsigned QiwoSync::autoSyncMinutes() const {
     if (fstat(fd, &meta) || !S_ISREG(meta.st_mode) || meta.st_uid != getuid()
         || (meta.st_mode & 0077) || meta.st_size <= 0 || meta.st_size > 65536) {
         close(fd); return 0;
+    }
+    if (cachedConfigSize_ == meta.st_size && cachedConfigInode_ == meta.st_ino
+        && cachedConfigTime_.tv_sec == meta.st_mtim.tv_sec && cachedConfigTime_.tv_nsec == meta.st_mtim.tv_nsec) {
+        close(fd);
+        return cachedMinutes_;
     }
     std::string data(static_cast<size_t>(meta.st_size), '\0');
     size_t offset = 0;
@@ -145,6 +200,10 @@ unsigned QiwoSync::autoSyncMinutes() const {
     // Rime's YAML parser accepts the JSON written atomically by the assistant.
     RimeConfig config{};
     auto *api = engine_->api();
+    cachedConfigTime_ = meta.st_mtim;
+    cachedConfigSize_ = meta.st_size;
+    cachedConfigInode_ = meta.st_ino;
+    cachedMinutes_ = 0;
     if (!api->config_load_string(&config, data.c_str())) return 0;
     Bool enabled = 0;
     int minutes = 0;
@@ -152,7 +211,8 @@ unsigned QiwoSync::autoSyncMinutes() const {
         && api->config_get_int(&config, "autoSyncMinutes", &minutes)
         && minutes > 0 && minutes <= 10080;
     api->config_close(&config);
-    return valid ? static_cast<unsigned>(minutes) : 0;
+    cachedMinutes_ = valid ? static_cast<unsigned>(minutes) : 0;
+    return cachedMinutes_;
 }
 
 void QiwoSync::autoSyncTick() {
@@ -174,8 +234,7 @@ bool QiwoSync::busy() const {
 
 bool QiwoSync::updateReady() const {
     auto *api = engine_->api();
-    auto *id = api->get_user_id();
-    return !api->is_maintenance_mode() && id && *id;
+    return !api->is_maintenance_mode() && !safeCString(api->get_user_id()).empty();
 }
 
 std::string QiwoSync::beginUpdate() {
@@ -221,14 +280,17 @@ bool QiwoSync::composing() const {
 
 bool QiwoSync::managed() const {
     std::error_code error;
-    auto path = std::filesystem::path(engine_->api()->get_user_data_dir()) / ".qiwo-sync/managed-v2.json";
+    auto root = safeCString(engine_->api()->get_user_data_dir());
+    if (root.empty()) return true;
+    auto path = std::filesystem::path(root) / ".qiwo-sync/managed-v2.json";
     auto status = std::filesystem::symlink_status(path, error);
     return std::filesystem::exists(status) || (error && error != std::errc::no_such_file_or_directory);
 }
 
 bool QiwoSync::acquireGuard() {
     try {
-        auto root = std::filesystem::path(engine_->api()->get_user_data_dir());
+        auto root = std::filesystem::path(safeCString(engine_->api()->get_user_data_dir()));
+        if (root.empty()) return false;
         auto dir = root / ".qiwo-sync";
         if (std::filesystem::is_symlink(root) || std::filesystem::is_symlink(dir)) return false;
         std::filesystem::create_directories(dir);
@@ -251,13 +313,15 @@ std::string QiwoSync::start(const std::string &requestId) {
         finish("failed", "not-configured");
         return "not-configured";
     }
-    userDir_ = api->get_user_data_dir();
-    deviceId_ = api->get_user_id();
+    userDir_ = safeCString(api->get_user_data_dir());
+    deviceId_ = safeCString(api->get_user_id());
+    if (userDir_.empty() || deviceId_.empty()) return "rime-busy";
     // The shared core uses <user>/sync. Refuse to migrate an active Rime
     // instance's custom external sync directory behind its back.
-    auto syncPath = std::filesystem::path(api->get_sync_dir());
+    auto syncPath = std::filesystem::path(safeCString(api->get_sync_dir()));
     // A fresh installation reports the default as relative "sync" until its
     // first native sync. Rime resolves this against the user data directory.
+    if (syncPath.empty()) return "unsupported-sync-directory";
     if (syncPath.is_relative()) syncPath = std::filesystem::path(userDir_) / syncPath;
     if (syncPath.lexically_normal() != (std::filesystem::path(userDir_) / "sync").lexically_normal()) {
         finish("failed", "unsupported-sync-directory");
@@ -278,15 +342,16 @@ std::string QiwoSync::start(const std::string &requestId) {
 
 std::vector<std::string> QiwoSync::companionInfo() const {
     auto *api = engine_->api();
-    return {"qiwo-fcitx5-v1", api->get_user_data_dir(),
+    return {"qiwo-fcitx5-v1", safeCString(api->get_user_data_dir()),
             (StandardPaths::global().userDirectory(StandardPathsType::PkgConfig)
-             / "conf/qiwo-webdav.json").string(), api->get_user_id(),
+             / "conf/qiwo-webdav.json").string(), safeCString(api->get_user_id()),
             "齐我 Fcitx5 / Rime 5.1.14"};
 }
 
 std::string QiwoSync::deploy() {
     if (busy() || !acquireGuard()) return "busy";
-    userDir_ = engine_->api()->get_user_data_dir();
+    userDir_ = safeCString(engine_->api()->get_user_data_dir());
+    if (userDir_.empty()) { finish("failed", "state-unavailable"); return "state-unavailable"; }
     cancelled_ = false;error_.clear();
     if (!beginNative("waiting-deploy")) { finish("failed", "state-unavailable");return "state-unavailable"; }
     status_ = "waiting-deploy";watch();return "started";
@@ -298,12 +363,14 @@ std::string QiwoSync::changeDeviceId(const std::string &id) {
     auto *api = engine_->api();
     if (api->is_maintenance_mode()) return "rime-busy";
     if (composing()) return "composing";
-    userDir_ = api->get_user_data_dir();
-    deviceId_ = api->get_user_id();
+    userDir_ = safeCString(api->get_user_data_dir());
+    deviceId_ = safeCString(api->get_user_id());
+    if (userDir_.empty() || deviceId_.empty()) return "rime-busy";
     if (id == deviceId_) return "unchanged";
     if (managed()) return "managed-identity-fixed";
     if (!validDeviceId(deviceId_)) return "invalid-current-device-id";
-    auto syncPath = std::filesystem::path(api->get_sync_dir());
+    auto syncPath = std::filesystem::path(safeCString(api->get_sync_dir()));
+    if (syncPath.empty()) return "unsupported-sync-directory";
     if (syncPath.is_relative()) syncPath = std::filesystem::path(userDir_) / syncPath;
     if (syncPath.lexically_normal() != (std::filesystem::path(userDir_) / "sync").lexically_normal())
         return "unsupported-sync-directory";
@@ -379,8 +446,11 @@ void QiwoSync::applyDeviceId() {
         if (nextCreated) fs::remove(next, ignored);
         if (backupCreated && !rollbackFailed) fs::remove(backup, ignored);
         error_ = rollbackFailed ? "device-id-recovery-required" : "device-id-change-failed";
-        if (stopped) engine_->rimeStart(true);
-        else finish("failed", error_);
+        if (stopped) {
+            try { engine_->rimeStart(true); }
+            catch (...) { error_ = "device-id-recovery-required"; }
+        }
+        finish("failed", error_);
     }
 }
 
@@ -499,7 +569,8 @@ void QiwoSync::tick() {
     if (child_ > 0) {
         if (now(CLOCK_MONOTONIC) >= deadline_ && status_ != "cancelling") {
             error_ = "network-timeout";
-            status_ = "cancelling";
+            terminateNetwork();
+        } else if (status_ == "cancelling" && now(CLOCK_MONOTONIC) >= deadline_) {
             kill(child_, SIGKILL);
         }
         reap();
@@ -527,7 +598,7 @@ void QiwoSync::tick() {
     refreshWhenReady();
     if (status_ == "changing-device-id") {
         if (!error_.empty()) { finish("failed", error_); return; }
-        if (nativeFailed_ || nextDeviceId_ != engine_->api()->get_user_id()) {
+        if (nativeFailed_ || nextDeviceId_ != safeCString(engine_->api()->get_user_id())) {
             finish("failed", "device-id-deploy-failed"); return;
         }
         finish("succeeded");
@@ -549,11 +620,18 @@ bool QiwoSync::cancelManaged(const std::string &id) {
     return !id.empty() && managedRequest_ == id && busy() && cancel();
 }
 
+void QiwoSync::terminateNetwork() {
+    if (status_ == "cancelling") return;
+    status_ = "cancelling";
+    kill(child_, SIGTERM);
+    deadline_ = now(CLOCK_MONOTONIC) + TermGrace;
+}
+
 bool QiwoSync::cancel() {
     if (status_ == "changing-device-id" || status_ == "updating") return false;
     if (!busy()) return false;
     cancelled_ = true;
-    if (child_ > 0) { status_ = "cancelling"; kill(child_, SIGKILL); }
+    if (child_ > 0) terminateNetwork();
     else if (status_ == "waiting-for-idle" || status_ == "waiting-export" || status_ == "waiting-merge" || status_ == "waiting-deploy") { acknowledge(false);finish("cancelled"); }
     // Native Rime maintenance cannot safely be interrupted; tick waits for it.
     return true;

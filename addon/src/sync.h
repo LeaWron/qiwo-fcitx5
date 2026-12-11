@@ -55,9 +55,14 @@ private:
     void tick();
     void finish(const std::string &status, const std::string &error = "");
     void reap();
+    void terminateNetwork();
     void applyDeviceId();
     void refreshWhenReady();
-    unsigned autoSyncMinutes() const;
+    unsigned autoSyncMinutes();
+    off_t cachedConfigSize_ = -1;
+    ino_t cachedConfigInode_ = 0;
+    timespec cachedConfigTime_{};
+    unsigned cachedMinutes_ = 0;
     void autoSyncTick();
     RimeEngine *engine_;
     std::unique_ptr<EventSourceTime> timer_;

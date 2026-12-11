@@ -10,7 +10,30 @@
      gulong button_press_signal;
      bool has_rect;
      GdkRectangle area;
-@@ -485,6 +488,25 @@
+@@ -440,4 +443,22 @@
++static void clear_x11_position_watch(FcitxIMContext *fcitxcontext) {
++    if (fcitxcontext->position_idle) {
++        g_source_remove(fcitxcontext->position_idle);
++        fcitxcontext->position_idle = 0;
++    }
++    if (fcitxcontext->position_widget) {
++        g_clear_signal_handler(&fcitxcontext->position_signal,
++                               fcitxcontext->position_widget);
++        g_object_remove_weak_pointer(G_OBJECT(fcitxcontext->position_widget),
++            reinterpret_cast<gpointer *>(&fcitxcontext->position_widget));
++        fcitxcontext->position_widget = nullptr;
++    } else {
++        // The widget may already have been destroyed and cleared the weak pointer.
++        fcitxcontext->position_signal = 0;
++    }
++}
++
+ static void fcitx_im_context_finalize(GObject *obj) {
+     FcitxIMContext *context = FCITX_IM_CONTEXT(obj);
++    clear_x11_position_watch(context);
+     delete context->candidate_window;
+     context->candidate_window = nullptr;
+@@ -485,6 +506,25 @@
      return FALSE;
  }
  
@@ -36,29 +59,15 @@
  ///
  static void fcitx_im_context_set_client_window(GtkIMContext *context,
                                                 GdkWindow *client_window) {
-@@ -501,6 +523,21 @@
+@@ -501,6 +541,7 @@
                                   (gpointer *)&oldwidget);
      }
  
-+    if (fcitxcontext->position_idle) {
-+        g_source_remove(fcitxcontext->position_idle);
-+        fcitxcontext->position_idle = 0;
-+    }
-+    if (fcitxcontext->position_widget) {
-+        g_clear_signal_handler(&fcitxcontext->position_signal,
-+                               fcitxcontext->position_widget);
-+        g_object_remove_weak_pointer(G_OBJECT(fcitxcontext->position_widget),
-+            reinterpret_cast<gpointer *>(&fcitxcontext->position_widget));
-+        fcitxcontext->position_widget = nullptr;
-+    } else {
-+        // The widget may already have been destroyed and cleared the weak pointer.
-+        fcitxcontext->position_signal = 0;
-+    }
-+
++    clear_x11_position_watch(fcitxcontext);
      g_clear_signal_handler(&fcitxcontext->button_press_signal, oldwidget);
      g_clear_object(&fcitxcontext->client_window);
      if (!client_window) {
-@@ -508,6 +545,20 @@
+@@ -508,6 +549,20 @@
      }
  
      fcitxcontext->client_window = GDK_WINDOW(g_object_ref(client_window));

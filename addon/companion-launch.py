@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Launch from the trial window, inheriting its private bus and XDG profile."""
 import os
+import sys
 from pathlib import Path
 
 WORKSPACE = Path(__file__).resolve().parents[2]
@@ -11,4 +12,4 @@ if not executable.is_file():
 env = dict(os.environ)
 env["LD_LIBRARY_PATH"] = str(executable.parent / "lib")
 env.pop("LD_PRELOAD", None)
-os.execve(executable, [str(executable), "--frontend", "fcitx5-rime"], env)
+os.execve(executable, [str(executable), "--frontend", "fcitx5-rime", *sys.argv[1:]], env)

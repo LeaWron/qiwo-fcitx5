@@ -2,6 +2,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -111,6 +112,22 @@ class UpdateTransaction(unittest.TestCase):
             self.assertEqual(system.config.stat().st_mode & 0o777, 0o600)
             self.assertEqual((root / 'state/status.json').stat().st_mode & 0o777, 0o600)
             self.assertNotIn('fixture secret', json.dumps(updater.status()))
+
+    def test_update_keeps_three_latest_backups(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            system = FakeSystem(root)
+            updater = up.Updater(root / 'state', system, FakeNetwork())
+            backups = []
+            for _ in range(4):
+                system.current = '0.1.2'
+                result = updater.install('0.1.3')
+                self.assertTrue(result['ok'])
+                backups.append(Path(result['backup']))
+                # Distinct timestamps also cover filesystems with coarse clocks.
+                os.utime(backups[-1], (len(backups), len(backups)))
+            self.assertFalse(backups[0].exists())
+            self.assertTrue(all(path.is_dir() for path in backups[1:]))
 
     def test_cancelled_authorization_restores_the_old_engine(self):
         with tempfile.TemporaryDirectory() as tmp:

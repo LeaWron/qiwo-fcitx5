@@ -86,6 +86,7 @@ std::string SpacingContext::commit(InputContext &ic, const std::string &text, bo
         // literal neighbors, including a delayed client echo of an older
         // preedit from this same composition.
         auto embedded = [&](const std::string &candidate) {
+            if (left.size() + candidate.size() + right.size() != context.text().size()) return false;
             const auto count = utf8::lengthValidated(candidate);
             return count != utf8::INVALID_LENGTH && context.text() == left + candidate + right &&
                 context.cursor() >= start && context.cursor() <= start + count &&
