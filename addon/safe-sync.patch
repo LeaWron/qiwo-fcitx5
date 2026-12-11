@@ -47,19 +47,15 @@
          tipId = "fcitx-rime-deploy";
          icon = "fcitx_rime_deploy";
          if (messageValue == "start") {
-@@ -655,10 +661,5 @@
+@@ -655,6 +661,7 @@
  }
  
  void RimeEngine::deploy() {
--    if (webDavSyncBusy()) return;
--    RIME_DEBUG() << "Rime Deploy";
--    releaseAllSession(true);
--    api_->finalize();
--    allowNotification();
--    rimeStart(true);
-+    if (qiwoSync_) qiwoSync_->deploy();
- }
-@@ -666,6 +667,9 @@
++    if (qiwoSync_) { qiwoSync_->deploy(); return; }
+     if (webDavSyncBusy()) return;
+     RIME_DEBUG() << "Rime Deploy";
+     releaseAllSession(true);
+@@ -666,6 +673,9 @@
  std::string RimeEngine::managedSyncTask(const std::string &id) { return qiwoSync_->start(id); }
  std::string RimeEngine::managedSyncCapability() const { return "qiwo-managed-v3-fcitx5-1"; }
  bool RimeEngine::cancelManagedTask(const std::string &id) { return qiwoSync_->cancelManaged(id); }
