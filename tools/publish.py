@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a reviewable draft release; never replace an existing public release."""
+"""Publish a release directly; never replace an existing public release."""
 import hashlib
 import argparse
 import json
@@ -76,7 +76,7 @@ def main():
         '以普通用户运行 `qiwo-fcitx5-setup enable`。\n\n'
         '源码、安装与回退说明：https://github.com/LeaWron/qiwo-fcitx5\n'
         '附件包含安装包及校验和；固定版本源码记录保存在源码仓库。\n')
-    subprocess.run(['gh', 'release', 'create', tag, '--repo', target, '--draft',
+    subprocess.run(['gh', 'release', 'create', tag, '--repo', target,
         '--title', '齐我 Fcitx5 ' + tag.removeprefix('fcitx5-v'), '--notes-file', str(notes),
         *files, str(checksums)], check=True)
 

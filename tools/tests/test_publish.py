@@ -28,9 +28,9 @@ class ReleaseAssets(unittest.TestCase):
                     publish.verify_shared_companion(repo)
                 check.assert_not_called()
 
-    def test_public_draft_contains_binary_only_and_checksums_are_enforced(self):
+    def test_public_release_contains_binary_only_and_checksums_are_enforced(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             output = root / 'local-artifacts/qiwo-fcitx5-system'
             output.mkdir(parents=True)
             package = output / 'qiwo-fcitx5_0.1_amd64.deb'
@@ -47,7 +47,7 @@ class ReleaseAssets(unittest.TestCase):
                  patch.object(publish.subprocess, 'run') as run:
                 publish.main()
                 command = run.call_args.args[0]
-                self.assertIn('--draft', command)
+                self.assertNotIn('--draft', command)
                 self.assertIn(str(package), command)
                 self.assertNotIn(str(source), command)
                 self.assertNotIn(source.name, (output / 'release-SHA256SUMS.txt').read_text())

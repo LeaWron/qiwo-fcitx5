@@ -54,7 +54,7 @@ jobs:
               '--name', 'qiwo-fcitx5-ubuntu26.04-amd64', '--dir', 'verified-artifacts'], check=True)
           Path('verified-tag').write_text(tag)
           PY
-      - name: Verify checksums and publish draft
+      - name: Verify checksums and publish release
         env:
           GH_TOKEN: ${{ secrets.QIWO_RELEASES_TOKEN }}
         run: |

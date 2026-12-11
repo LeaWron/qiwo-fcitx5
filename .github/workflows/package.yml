@@ -86,7 +86,7 @@ jobs:
             workspace/local-artifacts/qiwo-fcitx5-system/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
-      - name: Publish draft to qiwo-releases
+      - name: Publish release to qiwo-releases
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ secrets.QIWO_RELEASES_TOKEN }}
