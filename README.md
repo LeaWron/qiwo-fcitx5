@@ -1,5 +1,10 @@
 # 齐我 Fcitx5：X11 系统接入
 
+> **开源声明与上游说明**
+>
+> 本项目基于 [fcitx/fcitx5-rime](https://github.com/fcitx/fcitx5-rime) 和 Fcitx5 生态构建，遵循 fcitx5-rime 的 [GNU LGPL-2.1+](LICENSE)，保留各组件的上游许可与[署名说明（NOTICE）](NOTICE.md)。
+> 齐我集成了词库、WebDAV 跨端同步和伴侣端（齐我助手），并提供 Ubuntu 系统安装包。
+
 日常使用入口已实现为系统安装包：安装到标准 `/usr` 目录，通过 im-config 启用，在真实桌面会话中提供输入法。普通应用无需从试用窗口启动。安装、词库及设备 ID 迁移、回退和卸载见 [X11 系统接入](addon/system/README.md)。助手入口为应用菜单的 **齐我输入法设置**，命令为 `qiwo-fcitx5-assistant`。
 
 源码仓库：[LeaWron/qiwo-fcitx5](https://github.com/LeaWron/qiwo-fcitx5)。从空目录获取固定依赖、构建系统包和发布草稿，见 [BUILDING.md](BUILDING.md)；依赖提交记录在 `sources.lock.json`。

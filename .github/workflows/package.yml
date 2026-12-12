@@ -45,12 +45,14 @@ jobs:
           import tempfile
           import urllib.request
 
-          private_key = os.environ.pop('COMPANION_KEY', '')
+          fetch = ['python3', 'workspace/qiwo-fcitx5/tools/sources.py']
+          private_key = os.environ.pop('COMPANION_KEY', '').strip()
           if not private_key:
-              raise SystemExit('Configure QIWO_COMPANION_DEPLOY_KEY with read-only access to qiwo-companion')
+              subprocess.run(fetch, check=True)
+              raise SystemExit(0)
           with tempfile.TemporaryDirectory(prefix='qiwo-companion-', dir=os.environ['RUNNER_TEMP']) as tmp:
               key = Path(tmp) / 'identity'
-              key.write_text(private_key.rstrip() + '\n')
+              key.write_text(private_key + '\n')
               key.chmod(0o600)
               request = urllib.request.Request('https://api.github.com/meta',
                                                headers={'User-Agent': 'Qiwo-source-build'})
@@ -68,7 +70,7 @@ jobs:
               env['GIT_SSH_COMMAND'] = shlex.join(['ssh', '-i', str(key),
                   '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes',
                   '-o', 'UserKnownHostsFile=' + str(known_hosts)])
-              subprocess.run(['python3', 'workspace/qiwo-fcitx5/tools/sources.py'], env=env, check=True)
+              subprocess.run(fetch, env=env, check=True)
           PY
       - name: Version and build
         env:
