@@ -6,6 +6,6 @@
     "minimum_fcitx5": "5.1.13"
   },
   "fcitx5_debian_version": "5.1.19-1",
-  "rime_data_commit": "9138b72149f07d3a74b22aa67a2158619724feb0",
+  "rime_data_commit": "816b7b92c53a369862ffd47996940d0af528a8cf",
   "scope": "isolated prototype; no system installation or production frontend"
 }
